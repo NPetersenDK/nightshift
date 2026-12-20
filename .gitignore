@@ -4,6 +4,6 @@ claude-token.txt
 gh-token.txt
 *.exe
 .env
-nightshift
+/nightshift
 web/node_modules/
 web/dist/
