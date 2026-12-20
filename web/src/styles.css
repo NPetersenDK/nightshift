@@ -1,6 +1,6 @@
 /* App-only rules for Nightshift; shared components live in design.css. */
 
-/* Kanban board grid & columns */
+/* Kanban board grid & columns (Flat view) */
 .board-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(260px, 1fr));
@@ -35,9 +35,101 @@
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
 }
+
+/* Azure DevOps-style Sprint Taskboard (User Story rows x status columns) */
+.tb-board {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-x: auto;
+  background: var(--panel);
+}
+.tb-head,
+.tb-row {
+  display: grid;
+  grid-template-columns: 290px repeat(3, minmax(240px, 1fr));
+  min-width: 1010px;
+}
+.tb-head {
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.tb-head-story {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-head-cell {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+  border-left: 1px solid var(--border);
+}
+.tb-row {
+  border-bottom: 1px solid var(--border);
+}
+.tb-row:last-child {
+  border-bottom: 0;
+}
+.tb-story-cell {
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--panel);
+}
+.tb-col-cell {
+  padding: 12px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 120px;
+  transition: background 0.12s ease;
+}
+.tb-col-cell[data-over] {
+  background: var(--panel-2);
+  outline: 1px solid var(--accent-edge);
+  outline-offset: -1px;
+}
+.tb-collapsed {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  min-width: 1010px;
+}
+.tb-collapsed:last-child {
+  border-bottom: 0;
+}
+.story-card {
+  flex: 1;
+  min-width: 0;
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--info);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.story-card:hover {
+  border-color: var(--accent-edge);
+  border-left-color: var(--info);
+}
 .board-card {
   background: var(--inset);
   border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--warn);
   border-radius: 8px;
   padding: 12px;
   display: flex;
@@ -47,27 +139,31 @@
 }
 .board-card:hover {
   border-color: var(--accent-edge);
+  border-left-color: var(--warn);
 }
 .board-card.dragging {
   opacity: 0.45;
   cursor: grabbing;
 }
-.board-card-title {
-  font-weight: 600;
+.story-icon {
+  color: var(--info);
+}
+.task-icon {
+  color: var(--warn);
+}
+.card-title-btn {
+  background: none;
+  border: 0;
+  padding: 0;
   color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
   overflow-wrap: anywhere;
 }
-.swimlane {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.swimlane-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
+.card-title-btn:hover {
+  color: var(--link);
 }
 
 /* Backlog hierarchy indentation */
