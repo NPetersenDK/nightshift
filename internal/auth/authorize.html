@@ -10,19 +10,20 @@
 </head>
 <body>
   <div class="center">
-  <main class="card login">
+  <main class="card modal lg">
     <h1>Authorize MCP Access</h1>
     <p class="muted"><strong>{{.ClientName}}</strong> wants to connect to Nightshift using your account.</p>
-    <div class="log">
+    <div class="stat">
       <dl class="kv">
-        <dt>User</dt><dd>{{.UserName}}</dd>
-        {{if .UserEmail}}<dt>Email</dt><dd>{{.UserEmail}}</dd>{{end}}
-        <dt>Role</dt><dd>{{.UserRole}}</dd>
-        <dt>Scope</dt><dd>{{.Scope}}</dd>
+        <dt>User</dt><dd><strong>{{.UserName}}</strong></dd>
+        {{if .UserEmail}}<dt>Email</dt><dd class="mono">{{.UserEmail}}</dd>{{end}}
+        <dt>Role</dt><dd><span class="badge info">{{.UserRole}}</span></dd>
+        <dt>Scope</dt><dd><code>{{.Scope}}</code></dd>
       </dl>
     </div>
     <p class="note">This client will be able to read and manage your teams' boards, start tasks with Claude, and view live run activity.</p>
-    <form method="post" action="/oauth/authorize" class="stack tight">
+    <hr>
+    <form method="post" action="/oauth/authorize" class="stack">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="client_id" value="{{.ClientID}}">
       <input type="hidden" name="redirect_uri" value="{{.RedirectURI}}">
@@ -31,14 +32,14 @@
       <input type="hidden" name="code_challenge_method" value="S256">
       <input type="hidden" name="resource" value="{{.Resource}}">
       <input type="hidden" name="scope" value="{{.Scope}}">
-      <div class="row end">
-        <button type="submit" name="decision" value="deny" class="btn ghost">Deny</button>
-        <button type="submit" name="decision" value="approve" class="btn primary">Approve</button>
+      <div class="row between">
+        <a href="/auth/logout" class="small">Switch account</a>
+        <div class="row">
+          <button type="submit" name="decision" value="deny" class="btn ghost">Deny</button>
+          <button type="submit" name="decision" value="approve" class="btn primary">Approve</button>
+        </div>
       </div>
     </form>
-    <div class="center-text">
-      <a href="/auth/logout" class="small">Switch account</a>
-    </div>
   </main>
   </div>
 </body>
