@@ -1,11 +1,13 @@
 # Agent image: everything Claude needs to clone, build, test, open PRs and call `nightshift close`.
-FROM golang:1.27 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27 AS build
 WORKDIR /src
 ARG VERSION=dev
+ARG TARGETOS
+ARG TARGETARCH
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -tags agent -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/nightshift ./cmd/nightshift
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -tags agent -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/nightshift ./cmd/nightshift
 
 FROM mcr.microsoft.com/dotnet/sdk:9.0
 ENV DEBIAN_FRONTEND=noninteractive
