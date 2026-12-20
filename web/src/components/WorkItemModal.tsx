@@ -307,8 +307,8 @@ export function WorkItemModal({
             )}
 
             {activity.length > 0 && (
-              <div className="stack tight">
-                <h3>Live Claude Activity</h3>
+              <div className="wi-group">
+                <span className="wi-label">Live Claude Activity</span>
                 <div className="log activity-log">
                   {activity.map((ev) => (
                     <div
@@ -322,8 +322,8 @@ export function WorkItemModal({
               </div>
             )}
 
-            <div className="stack tight">
-              <h3>Discussion</h3>
+            <div className="wi-group">
+              <span className="wi-label">Discussion</span>
               <div className="row">
                 <input
                   className="grow"
@@ -337,7 +337,7 @@ export function WorkItemModal({
                     }
                   }}
                 />
-                <button type="button" className="btn sm" onClick={() => void submitNote()}>
+                <button type="button" className="btn nowrap" onClick={() => void submitNote()}>
                   Add comment
                 </button>
               </div>
@@ -354,69 +354,73 @@ export function WorkItemModal({
                   ))}
                 </div>
               ) : (
-                <p className="muted small">No comments yet.</p>
+                <div className="wi-empty">No comments yet.</div>
               )}
             </div>
           </div>
 
           <div className="wi-side">
-            <div className="wi-section">
-              <h3>Repositories</h3>
-              {repos.length === 0 ? (
-                <p className="muted small">No repositories configured on this team.</p>
-              ) : (
-                <div className="chips">
-                  {repos.map((r) => {
-                    const on = selRepos.includes(r);
-                    return (
-                      <button
-                        type="button"
-                        key={r}
-                        className={`chip${on ? " on" : ""}`}
-                        onClick={() =>
-                          setSelRepos((prev) => (on ? prev.filter((x) => x !== r) : [...prev, r]))
-                        }
-                      >
-                        {r}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              {inheritedRepos.length > 0 && (
-                <p className="muted small">
-                  Inherited from parent: {inheritedRepos.join(", ")}
-                </p>
-              )}
+            <div className="wi-group">
+              <span className="wi-label">Repositories</span>
+              <div className="wi-section">
+                {repos.length === 0 ? (
+                  <p className="wi-muted">No repositories configured on this team.</p>
+                ) : (
+                  <div className="chips">
+                    {repos.map((r) => {
+                      const on = selRepos.includes(r);
+                      return (
+                        <button
+                          type="button"
+                          key={r}
+                          className={`chip${on ? " on" : ""}`}
+                          onClick={() =>
+                            setSelRepos((prev) => (on ? prev.filter((x) => x !== r) : [...prev, r]))
+                          }
+                        >
+                          {r}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {inheritedRepos.length > 0 && (
+                  <p className="wi-muted">
+                    Inherited from parent: {inheritedRepos.join(", ")}
+                  </p>
+                )}
+              </div>
             </div>
 
-            <div className="wi-section">
-              <h3>Development</h3>
-              {item.branch ? (
-                <div className="stack tight">
-                  <span className="muted small">Branch</span>
-                  <code>{item.branch}</code>
-                </div>
-              ) : (
-                <p className="muted small">No branch created yet.</p>
-              )}
-              {item.prLinks && item.prLinks.length > 0 ? (
-                <div className="stack tight">
-                  <span className="muted small">Pull Requests</span>
-                  {item.prLinks.map((u) => (
-                    <a key={u} className="badge ok truncate" href={u} target="_blank" rel="noreferrer">
-                      <i className="fa-solid fa-code-pull-request" aria-hidden="true" /> {u}
-                    </a>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted small">No pull requests linked.</p>
-              )}
+            <div className="wi-group">
+              <span className="wi-label">Development</span>
+              <div className="wi-section">
+                {item.branch ? (
+                  <div className="stack tight">
+                    <span className="wi-muted">Branch</span>
+                    <code>{item.branch}</code>
+                  </div>
+                ) : (
+                  <p className="wi-muted">No branch created yet.</p>
+                )}
+                {item.prLinks && item.prLinks.length > 0 ? (
+                  <div className="stack tight">
+                    <span className="wi-muted">Pull Requests</span>
+                    {item.prLinks.map((u) => (
+                      <a key={u} className="badge ok truncate" href={u} target="_blank" rel="noreferrer">
+                        <i className="fa-solid fa-code-pull-request" aria-hidden="true" /> {u}
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="wi-muted">No pull requests linked.</p>
+                )}
+              </div>
             </div>
 
-            <div className="wi-section">
+            <div className="wi-group">
               <div className="row between">
-                <h3>Related Work</h3>
+                <span className="wi-label">Related Work</span>
                 {!isTask && onCreateChild && (
                   <button
                     type="button"
@@ -427,43 +431,45 @@ export function WorkItemModal({
                   </button>
                 )}
               </div>
-              {parentItem && (
-                <div className="stack tight">
-                  <span className="muted small">Parent</span>
-                  <button type="button" className="item" onClick={() => onSelectItem(parentItem)}>
-                    <i className={`${typeMeta(parentItem.type).icon} ${typeMeta(parentItem.type).iconCls}`} aria-hidden="true" />
-                    <span className="mono small">#{parentItem.number}</span>
-                    <span className="truncate grow">{parentItem.title}</span>
-                  </button>
-                </div>
-              )}
-              {!isTask && (
-                <div className="stack tight">
-                  <span className="muted small">Children ({childItems.length})</span>
-                  {childItems.length === 0 ? (
-                    <p className="muted small">No child items yet.</p>
-                  ) : (
-                    childItems.map((ch) => (
-                      <button
-                        type="button"
-                        key={ch.number}
-                        className="item"
-                        onClick={() => onSelectItem(ch)}
-                      >
-                        <i className={`${typeMeta(ch.type).icon} ${typeMeta(ch.type).iconCls}`} aria-hidden="true" />
-                        <span className="mono small">#{ch.number}</span>
-                        <span className="truncate grow">{ch.title}</span>
-                        <span className={`badge ${ch.status === "done" ? "ok" : ch.status === "in_progress" ? "info" : "muted"}`}>
-                          {ch.status.replace("_", " ")}
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-              {isTask && !parentItem && (
-                <p className="muted small">No parent item linked.</p>
-              )}
+              <div className="wi-section">
+                {parentItem && (
+                  <div className="stack tight">
+                    <span className="wi-muted">Parent</span>
+                    <button type="button" className="item" onClick={() => onSelectItem(parentItem)}>
+                      <i className={`${typeMeta(parentItem.type).icon} ${typeMeta(parentItem.type).iconCls}`} aria-hidden="true" />
+                      <span className="mono small">#{parentItem.number}</span>
+                      <span className="truncate grow">{parentItem.title}</span>
+                    </button>
+                  </div>
+                )}
+                {!isTask && (
+                  <div className="stack tight">
+                    <span className="wi-muted">Children ({childItems.length})</span>
+                    {childItems.length === 0 ? (
+                      <p className="wi-muted">No child items yet.</p>
+                    ) : (
+                      childItems.map((ch) => (
+                        <button
+                          type="button"
+                          key={ch.number}
+                          className="item"
+                          onClick={() => onSelectItem(ch)}
+                        >
+                          <i className={`${typeMeta(ch.type).icon} ${typeMeta(ch.type).iconCls}`} aria-hidden="true" />
+                          <span className="mono small">#{ch.number}</span>
+                          <span className="truncate grow">{ch.title}</span>
+                          <span className={`badge ${ch.status === "done" ? "ok" : ch.status === "in_progress" ? "info" : "muted"}`}>
+                            {ch.status.replace("_", " ")}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+                {isTask && !parentItem && (
+                  <p className="wi-muted">No parent item linked.</p>
+                )}
+              </div>
             </div>
           </div>
         </div>

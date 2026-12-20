@@ -227,8 +227,32 @@
 .wi-side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
+}
+.wi-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wi-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.wi-muted {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.72;
+}
+.wi-empty {
+  background: var(--inset);
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  padding: 12px 14px;
+  text-align: center;
+  font-size: 13px;
+  opacity: 0.72;
+  margin-top: 4px;
 }
 .wi-section {
   background: var(--inset);
@@ -298,7 +322,10 @@
   background: var(--inset);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 10px 12px;
+}
+.note-entry p {
+  margin: 6px 0 0;
 }
 .modal-form {
   display: flex;
