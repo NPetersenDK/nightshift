@@ -1,0 +1,60 @@
+# Nightshift Helm chart values. Ingress/HTTPRoute and secrets come from the environment.
+
+image:
+  registry: ghcr.io/npetersendk
+  repository: nightshift
+  tag: "" # required, e.g. "2.0.0"
+  pullSecrets: []
+
+agentImage: ghcr.io/npetersendk/nightshift-agent:latest
+
+replicas: 1
+
+publicUrl: "https://nightshift.example.com"
+# Internal service URL used by agent pods to call /internal/runs/{runId}/*
+internalUrl: "http://nightshift:80"
+
+# Existing Kubernetes Secret with keys:
+#   session-key (required, >=32 bytes)
+#   encryption-key (required, 32 bytes or base64-encoded 32 bytes)
+#   oidc-client-secret (required when oidc.issuer is set)
+#   azure-storage-connection-string (required unless storage.tablesEndpoint is set)
+configSecretName: ""
+
+oidc:
+  issuer: ""
+  clientId: ""
+  redirectUrl: ""
+  rolesClaim: roles
+  roleMap: "NIGHTSHIFTADMIN=admin,NightshiftUsers=member"
+  defaultRole: deny
+  groupsClaim: ""
+  loginProviders: []
+
+storage:
+  backend: aztable # aztable or memory
+  tablesEndpoint: "" # optional when using Workload/Managed Identity instead of connection string
+  tablePrefix: nightshift
+
+agent:
+  serviceAccountName: ""
+  claudeHomePVC: "" # optional PVC for per-user Claude home subpaths
+  jobTTLSeconds: 300
+  timeoutMinutes: 360
+  allowAllTools: true
+  resources:
+    cpuRequest: 500m
+    cpuLimit: "4"
+    memRequest: 1Gi
+    memLimit: 8Gi
+
+scheduler:
+  interval: 2m
+  maxUserRuns: 2
+  maxAutoUserRuns: 1
+
+resources:
+  requests: { cpu: 25m, memory: 64Mi }
+  limits: { cpu: 500m, memory: 256Mi }
+
+hostAliases: []

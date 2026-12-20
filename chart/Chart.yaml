@@ -1,0 +1,9 @@
+apiVersion: v2
+name: nightshift
+description: >-
+  Nightshift multi-team SCRUM/Kanban platform with Azure Table Storage,
+  Keycloak OIDC authentication, MCP server, and Kubernetes Job execution
+  for containerized Claude Code agents.
+type: application
+version: 0.1.0
+keywords: [claude, kanban, scrum, mcp, kubernetes]

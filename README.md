@@ -1,69 +1,106 @@
-# nightshift
+# Nightshift
 
-Runs [Claude Code](https://claude.com/claude-code) on your Azure DevOps tasks while you sleep. A scheduler calls `nightshift run` every few minutes. It checks your Claude subscription usage (5-hour session and weekly limits). If there is headroom, it picks the next `New` Task from your configured Features, lets Claude solve it on a feature branch, opens a PR and closes the task with a comment. If the limit is hit mid-task, it sleeps until the reset and resumes the same session.
+Multi-team SCRUM/Kanban platform for running [Claude Code](https://claude.com/claude-code) inside isolated containers (Kubernetes Jobs in production, Docker locally). Data is stored in **Azure Storage Account Tables** (no Azure DevOps dependency, no chat transcripts stored).
 
-## Quick start
+## Features
 
-1. **Download** the archive for your platform from the [latest release](https://github.com/NPetersenDK/nightshift/releases/latest) and unpack it into an empty folder (nothing is installed system-wide). On Linux/macOS, run this in that folder instead:
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/NPetersenDK/nightshift/main/install.sh | sh
-   ```
-   Archives:
-   - macOS (Apple Silicon): `nightshift_darwin_arm64.tar.gz`
-   - Linux: `nightshift_linux_amd64.tar.gz` / `nightshift_linux_arm64.tar.gz`
-   - Windows: `nightshift_windows_amd64.zip` / `nightshift_windows_arm64.zip`
-2. **Create a config** in that folder: `./nightshift init`, then edit `env.json` (DevOps org/project/team, repos, Features).
-3. **Log in Claude**: run `claude setup-token`, put the token in `claude-token.txt` next to `env.json`.
-4. **GitHub** (for PRs): put a fine-grained token in `gh-token.txt` (or set `GH_TOKEN`).
-5. **Check**: `nightshift usage`, `nightshift work`, `nightshift run --dry-run`.
-6. **Schedule**: `nightshift install` (Task Scheduler on Windows, prints a cron line elsewhere).
+- **Full SCRUM/Kanban Hierarchy**: `Feature -> User Story -> Task` + `Sprints`, drag-and-drop across **Start**, **In Progress**, and **Done**, repo inheritance (`Task -> Story -> Feature`), and `keepOpen` protection on Features.
+- **Pure Keycloak OIDC Authentication**: `NIGHTSHIFTADMIN=admin`, `NightshiftUsers=member`, default `deny`. No local passwords or bootstrap admin accounts.
+- **Multi-Team & Admin Panel**: Create teams, configure repositories and webhooks, assign logged-in users or pre-assign by email/username before their first login.
+- **Bring Your Own Tokens**: Each user enters their own Claude OAuth token (`claude setup-token`) and GitHub token. Both are encrypted with AES-256-GCM at rest and never returned to the browser.
+- **Manual + Auto-Queue Container Execution**:
+  - **Start with Claude**: launches an isolated container immediately.
+  - **Queue**: runs automatically via the background scheduler when your 5-hour session and weekly Claude usage allow.
+  - **Live Activity**: container `stream-json` output streams live over SSE via a bounded in-memory ring buffer (never saved to the database).
+- **MCP Server (`/mcp`)**: Streamable HTTP endpoint authenticated with Personal API Keys (`Authorization: Bearer ns_...`) for Claude Code, Cursor, and Antigravity.
 
-With `docker.enabled: true` (default in the starter config) the only requirement on the host is Docker. Claude runs inside the `ghcr.io/npetersendk/nightshift-agent` image, which contains Claude Code, git, gh, Node, .NET and Go. Set it to `false` to run `claude` directly on the host.
+## Deploy on Kubernetes (Helm)
 
-## Updating
-
-In the folder with `nightshift` and `env.json` (Linux/macOS):
+1. Create a Secret in the target namespace with:
+   - `session-key` (>=32 random bytes)
+   - `encryption-key` (32 bytes or base64-encoded 32 bytes)
+   - `oidc-client-secret`
+   - `azure-storage-connection-string` (omit if using Workload Identity with `storage.tablesEndpoint`)
+2. Configure Keycloak roles `NIGHTSHIFTADMIN` and `NightshiftUsers` on your client/realm so they appear in the `roles` claim.
+3. Install the chart:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/NPetersenDK/nightshift/main/update.sh | sh
+helm upgrade --install nightshift chart/ -n nightshift --create-namespace \
+  --set image.tag=2.0.0 \
+  --set configSecretName=nightshift-config \
+  --set publicUrl=https://nightshift.example.com \
+  --set oidc.issuer=https://auth.example.com/realms/main \
+  --set oidc.clientId=nightshift \
+  --set oidc.redirectUrl=https://nightshift.example.com/auth/oidc/callback
 ```
 
-It replaces the binary with the latest release and pulls the latest `nightshift-agent` image. `env.json`, tokens and `data/` are kept. A run in progress finishes on the old binary. On Windows, download the new zip and replace `nightshift.exe`, then run `docker pull ghcr.io/npetersendk/nightshift-agent:latest`.
+The chart creates a namespace-scoped `ServiceAccount`, `Role`, and `RoleBinding` allowing Nightshift to spawn `batch/v1` Jobs with Job-owned `Secret`s and stream Pod logs.
 
-## How work is found
+## Local Development
 
-- `projects[].features` lists the Features nightshift works on. `nightshift sync` creates them (tagged `keep-open; repo:<alias>`, in the team's area path) and keeps them open. Other Features are ignored.
-- Put User Stories and Tasks under those Features. Repos come from `repo:<alias>` tags on the Task, Story or Feature (nearest wins) and are mapped in `repos`.
-- One branch `feature/us<id>-<slug>` per User Story, same name in every repo. Tasks in a story share it.
-- When all Tasks in a Story are closed, the Story closes. Features tagged `keep-open` never close.
-- `closeAs`: state finished items get. `Resolved` (default) or `Completed`. Work item types without a Resolved state (e.g. Agile Task) fall back to Completed. Resolved items count as done.
-- `webhook.url`: posted when a task is closed, with the task's DevOps link and the PR links from the close comment. `webhook.format`: `json` (default, `text` plus fields; works for Slack), `discord`, or `teams` (Adaptive Card for a Teams Workflows webhook).
-- `projects[].team` limits work to that DevOps team's area paths.
-- `docker.allowAllTools` (default `true`): inside the container Claude runs with all permission checks off. Set `false` to use the same restricted tool list as local mode (`git`, `gh`, plus each repo's `allowedTools`).
-- `repos.<alias>.path` is optional and only used in local mode (`docker.enabled: false`): an existing local clone to branch from. If omitted, nightshift clones `url` into `data/repos/<alias>`.
+Start Azurite for local Azure Table Storage:
 
-## Models
-
-The orchestrator runs on `model`. It delegates to subagents: Haiku for small tasks, Sonnet for large/easy-to-complex, Opus for very large/complex. Opus also reviews the diff once before the PR. Override with `models` in `env.json`.
-
-## Commands
-
-```
-nightshift [run] [--dry-run]   sync features, then work tasks
-nightshift sync | usage | work | cleanup
-nightshift close --id N --comment "..." [--comment-only] [--no-cascade]
-nightshift install [--every 10]
-nightshift init | version
+```sh
+docker compose up -d azurite
 ```
 
-Config is read from `$NIGHTSHIFT_CONFIG`, `./env.json`, or next to the binary. State and logs live in `data/` beside it.
+Build the SPA and run the Go server:
 
-## Security
+```sh
+cd web && npm install && npm run build && cd ..
+NIGHTSHIFT_INSECURE_COOKIES=true \
+NIGHTSHIFT_STORE_BACKEND=memory \
+NIGHTSHIFT_RUNTIME=docker \
+go run ./cmd/nightshift serve
+```
 
-- `env.json`, `claude-token.txt` and `gh-token.txt` are secrets: keep them out of git (already in `.gitignore`) and readable only by the scheduler user. Prefer env vars (`AZDO_PAT`, `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`) on servers.
-- Work item text and repo contents are prompt-injection surface. In docker mode Claude runs with `--dangerously-skip-permissions` inside the container: use narrowly scoped tokens and protect your base branches.
-- In docker mode the DevOps PAT is passed to the container for `nightshift close`. Use a PAT limited to Work Items.
+(Or set `AZURE_STORAGE_CONNECTION_STRING` to point at Azurite on `127.0.0.1:10002`.)
 
-## Build / release
+## Verification & Tests
 
-`go build .` for a local binary. Pushing a `v*` tag triggers GitHub Actions: binaries via GoReleaser and a multi-arch image on ghcr.io.
+```sh
+cd web && npm run build && cd ..
+go vet ./...
+go test -race ./...
+go build -o nightshift ./cmd/nightshift
+go build -tags agent -o nightshift-agent ./cmd/nightshift
+```
+
+## MCP Client Configuration
+
+### OAuth Browser Login (Recommended)
+
+Nightshift acts as an OAuth 2.1 bridge (RFC 9728 / RFC 8414 / RFC 7591 + PKCE S256) in front of your existing Keycloak OIDC client. Add the `/mcp` endpoint with no API key, and your AI client will pop up the Keycloak login window automatically:
+
+```sh
+claude mcp add --transport http nightshift https://nightshift.example.com/mcp
+```
+
+```json
+{
+  "mcpServers": {
+    "nightshift": {
+      "type": "http",
+      "url": "https://nightshift.example.com/mcp"
+    }
+  }
+}
+```
+
+### Personal API Key (Fallback for Scripts / Headless Clients)
+
+Create a key in **API Keys & MCP** in the UI and pass it as a Bearer header:
+
+```json
+{
+  "mcpServers": {
+    "nightshift": {
+      "type": "http",
+      "url": "https://nightshift.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ns_YOUR_KEY"
+      }
+    }
+  }
+}
+```

@@ -1,10 +1,11 @@
-# Agent image: everything Claude needs to build, test and push. Build:  docker build -t nightshift-agent .
-FROM golang:1.24 AS build
+# Agent image: everything Claude needs to clone, build, test, open PRs and call `nightshift close`.
+FROM golang:1.27 AS build
 WORKDIR /src
-COPY go.mod env.example.json ./
-COPY *.go ./
-COPY prompts ./prompts
-RUN CGO_ENABLED=0 go build -o /out/nightshift .
+ARG VERSION=dev
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -tags agent -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/nightshift ./cmd/nightshift
 
 FROM mcr.microsoft.com/dotnet/sdk:9.0
 ENV DEBIAN_FRONTEND=noninteractive
@@ -16,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-cer
  && apt-get update && apt-get install -y --no-install-recommends gh \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g @anthropic-ai/claude-code
-COPY --from=golang:1.24 /usr/local/go /usr/local/go
+COPY --from=golang:1.27 /usr/local/go /usr/local/go
 COPY --from=build /out/nightshift /usr/local/bin/nightshift
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh \

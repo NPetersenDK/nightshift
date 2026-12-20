@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<title>No access - Nightshift</title>
+<link rel="stylesheet" href="/design.css">
+</head>
+<body>
+  <div class="center">
+  <main class="card denied">
+    <h1>Access denied</h1>
+    <p class="muted">Your account signed in, but does not have a Nightshift role. Share the details below with an administrator:</p>
+    <div class="log">
+    <dl>
+      {{if .Username}}<dt>Username</dt><dd>{{.Username}}</dd>{{end}}
+      {{if .Name}}<dt>Name</dt><dd>{{.Name}}</dd>{{end}}
+      {{if .Email}}<dt>Email</dt><dd>{{.Email}}</dd>{{end}}
+      <dt>Subject</dt><dd>{{.Subject}}</dd>
+      <dt>Roles ({{.Claim}})</dt>
+      <dd>{{if .Values}}{{range $i, $v := .Values}}{{if $i}}, {{end}}{{$v}}{{end}}{{else}}<span class="muted">none</span>{{end}}</dd>
+    </dl>
+    </div>
+    <div class="row wrap">
+      <a class="btn primary" href="/auth/oidc/login">Try again</a>
+      {{if .LogoutURL}}<a class="btn ghost" href="{{.LogoutURL}}">Switch account</a>{{end}}
+    </div>
+  </main>
+  </div>
+</body>
+</html>

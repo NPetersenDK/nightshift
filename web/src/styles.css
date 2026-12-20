@@ -1,0 +1,136 @@
+/* App-only rules for Nightshift; shared components live in design.css. */
+
+/* Kanban board grid & columns */
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(260px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .board-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.board-col {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.12s ease;
+}
+.board-col[data-over] {
+  border-color: var(--accent-edge);
+  background: var(--panel-2);
+}
+.board-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.board-card {
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: grab;
+}
+.board-card:hover {
+  border-color: var(--accent-edge);
+}
+.board-card.dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+.board-card-title {
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.swimlane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.swimlane-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Backlog hierarchy indentation */
+.tree-children {
+  margin-left: 20px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tree-item {
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Activity log & usage bars */
+.activity-log {
+  height: 360px;
+  max-height: none;
+}
+.w-short {
+  max-width: 140px;
+}
+.team-select {
+  min-width: 150px;
+}
+.wide-content {
+  max-width: 1520px;
+}
+.code-block {
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: pre;
+  margin: 0;
+}
+.note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.note-entry {
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.meter-wrap {
+  min-width: 200px;
+  flex: 1;
+}

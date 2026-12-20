@@ -3,3 +3,7 @@ data/
 claude-token.txt
 gh-token.txt
 *.exe
+.env
+nightshift
+web/node_modules/
+web/dist/
