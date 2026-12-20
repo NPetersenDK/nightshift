@@ -127,7 +127,13 @@ func (m *Manager) StartTaskWithOptions(ctx context.Context, teamID string, itemN
 		return nil, err
 	}
 	if item.ActiveRunID != "" {
-		return nil, fmt.Errorf("item #%d already has an active run", itemNum)
+		existing, rerr := m.store.GetRun(ctx, teamID, item.ActiveRunID)
+		if rerr == nil && existing.IsActive() {
+			return nil, fmt.Errorf("item #%d already has an active run", itemNum)
+		}
+		// Stale ActiveRunID pointing to a failed/finished/missing run: clear it and allow retry.
+		item.ActiveRunID = ""
+		_ = m.store.UpdateWorkItem(ctx, item)
 	}
 	user, err := m.store.GetUser(ctx, userSub)
 	if err != nil {

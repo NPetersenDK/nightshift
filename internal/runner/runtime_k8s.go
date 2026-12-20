@@ -14,6 +14,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -212,9 +213,13 @@ func (k *K8sRuntime) StartAgent(ctx context.Context, spec StartAgentSpec) (strin
 		return "", nil, nil, fmt.Errorf("create secret %s: %w", secName, err)
 	}
 
-	unsuspend := false
-	createdJob.Spec.Suspend = &unsuspend
-	if _, err := k.client.BatchV1().Jobs(ns).Update(ctx, createdJob, metav1.UpdateOptions{}); err != nil {
+	if _, err := k.client.BatchV1().Jobs(ns).Patch(
+		ctx,
+		createdJob.Name,
+		types.MergePatchType,
+		[]byte(`{"spec":{"suspend":false}}`),
+		metav1.PatchOptions{},
+	); err != nil {
 		_ = k.StopAgent(context.Background(), jobName)
 		return "", nil, nil, fmt.Errorf("unsuspend job %s: %w", jobName, err)
 	}
