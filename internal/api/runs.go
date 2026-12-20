@@ -12,6 +12,28 @@ import (
 	"nightshift/internal/store"
 )
 
+func (s *Server) handleItemPrompt(w http.ResponseWriter, r *http.Request) {
+	teamID := r.PathValue("teamId")
+	num, err := parseItemNum(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid item number")
+		return
+	}
+	branch, repos, prompt, err := s.Runner.PreviewPrompt(r.Context(), teamID, num)
+	if err != nil {
+		handleStoreErr(w, err)
+		return
+	}
+	if repos == nil {
+		repos = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"branch": branch,
+		"repos":  repos,
+		"prompt": prompt,
+	})
+}
+
 func (s *Server) handleStartItem(w http.ResponseWriter, r *http.Request) {
 	teamID := r.PathValue("teamId")
 	num, err := parseItemNum(r)

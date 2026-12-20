@@ -67,7 +67,10 @@ export function WorkItemModal({
   const [selRepos, setSelRepos] = useState<string[]>(item.repos ?? []);
   const [noteText, setNoteText] = useState("");
   const [notes, setNotes] = useState(item.notes ?? []);
-  const [bottomTab, setBottomTab] = useState<"discussion" | "history">("discussion");
+  const [bottomTab, setBottomTab] = useState<"discussion" | "history" | "prompt">("discussion");
+  const [promptPreview, setPromptPreview] = useState<{ branch: string; repos: string[]; prompt: string } | null>(null);
+  const [promptLoading, setPromptLoading] = useState(false);
+  const [promptCopied, setPromptCopied] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState<AgentProvider>(
     defaultAgent && availableAgents.includes(defaultAgent)
       ? defaultAgent
@@ -92,7 +95,29 @@ export function WorkItemModal({
     setNotes(item.notes ?? []);
     setNoteText("");
     setErr(null);
+    setPromptPreview(null);
+    setPromptCopied(false);
   }, [item.number, item.title, item.description, item.acceptanceCriteria, item.status, item.priority, item.sprintId, item.parentNumber, item.keepOpen, item.repos, item.notes]);
+
+  useEffect(() => {
+    if (bottomTab !== "prompt") return;
+    let active = true;
+    setPromptLoading(true);
+    api
+      .getItemPrompt(teamId, item.number)
+      .then((res) => {
+        if (active) setPromptPreview(res);
+      })
+      .catch((ex) => {
+        if (active) setErr(ex instanceof Error ? ex.message : "Failed to load prompt preview");
+      })
+      .finally(() => {
+        if (active) setPromptLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [bottomTab, teamId, item.number]);
 
   useEffect(() => {
     if (!item.activeRunId) {
@@ -400,6 +425,15 @@ export function WorkItemModal({
                 >
                   History ({item.history?.length ?? 0})
                 </button>
+                {isTask && (
+                  <button
+                    type="button"
+                    className={`tab${bottomTab === "prompt" ? " on" : ""}`}
+                    onClick={() => setBottomTab("prompt")}
+                  >
+                    Prompt
+                  </button>
+                )}
               </div>
               {bottomTab === "discussion" ? (
                 <>
@@ -436,6 +470,33 @@ export function WorkItemModal({
                     <div className="wi-empty">No comments yet.</div>
                   )}
                 </>
+              ) : bottomTab === "prompt" ? (
+                promptLoading ? (
+                  <div className="wi-empty">Loading generated prompt...</div>
+                ) : promptPreview ? (
+                  <div className="stack tight">
+                    <div className="row between wrap">
+                      <span className="wi-muted">
+                        Branch: <code>{promptPreview.branch}</code>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(promptPreview.prompt);
+                          setPromptCopied(true);
+                          window.setTimeout(() => setPromptCopied(false), 1800);
+                        }}
+                      >
+                        <i className={`fa-solid ${promptCopied ? "fa-check" : "fa-copy"}`} aria-hidden="true" />{" "}
+                        {promptCopied ? "Copied" : "Copy prompt"}
+                      </button>
+                    </div>
+                    <pre className="prompt-preview">{promptPreview.prompt}</pre>
+                  </div>
+                ) : (
+                  <div className="wi-empty">Prompt preview unavailable.</div>
+                )
               ) : item.history && item.history.length > 0 ? (
                 <div className="history-list">
                   {[...item.history].reverse().map((h) => (

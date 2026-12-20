@@ -66,6 +66,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/teams/{teamId}/items/{num}/notes", s.requireTeamAccess(s.handleAddNote))
 
 	// Runs & SSE
+	mux.Handle("GET /api/teams/{teamId}/items/{num}/prompt", s.requireTeamAccess(s.handleItemPrompt))
 	mux.Handle("POST /api/teams/{teamId}/items/{num}/start", s.requireTeamAccess(s.handleStartItem))
 	mux.Handle("POST /api/teams/{teamId}/items/{num}/queue", s.requireTeamAccess(s.handleQueueItem))
 	mux.Handle("GET /api/teams/{teamId}/events", s.requireTeamAccess(s.handleTeamEvents))

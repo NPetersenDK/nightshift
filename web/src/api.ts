@@ -108,6 +108,10 @@ export const api = {
     }),
 
   // Runs
+  getItemPrompt: (teamId: string, num: number) =>
+    req<{ branch: string; repos: string[]; prompt: string }>(
+      `/api/teams/${encodeURIComponent(teamId)}/items/${num}/prompt`
+    ),
   startItem: (teamId: string, num: number, opts?: { agent?: AgentProvider; model?: string }) =>
     req<Run>(`/api/teams/${encodeURIComponent(teamId)}/items/${num}/start`, {
       method: "POST",

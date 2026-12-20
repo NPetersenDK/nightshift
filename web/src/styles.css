@@ -320,6 +320,20 @@
   white-space: pre;
   margin: 0;
 }
+.prompt-preview {
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 360px;
+  overflow-y: auto;
+  margin: 0;
+}
 .note-list {
   display: flex;
   flex-direction: column;

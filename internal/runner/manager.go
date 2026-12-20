@@ -210,60 +210,13 @@ func (m *Manager) StartTaskWithOptions(ctx context.Context, teamID string, itemN
 			grandparent, _ = m.store.GetWorkItem(ctx, teamID, parent.ParentNumber)
 		}
 	}
-	aliases := store.ResolveItemRepos(item, parent, grandparent)
+	branch, aliases, repos, unknown, prompt := buildTaskPrompt(team, item, parent, grandparent)
 	if len(aliases) == 0 {
 		return nil, errors.New("no repository configured on this task, story, or feature")
-	}
-	var repos []AgentRepo
-	var unknown []string
-	for _, a := range aliases {
-		tr, ok := team.FindRepo(a)
-		if !ok {
-			unknown = append(unknown, a)
-			continue
-		}
-		repos = append(repos, AgentRepo{
-			Alias:        tr.Alias,
-			URL:          tr.URL,
-			DefaultBase:  tr.DefaultBase,
-			AllowedTools: tr.AllowedTools,
-			Model:        tr.Model,
-		})
 	}
 	if len(unknown) > 0 {
 		return nil, fmt.Errorf("unknown repository alias(es) for team %s: %s", team.Name, strings.Join(unknown, ", "))
 	}
-
-	branchBase := item
-	if parent != nil && parent.Type == store.ItemTypeStory {
-		branchBase = parent
-	}
-	branch := item.Branch
-	if branch == "" {
-		prefix := "task"
-		if branchBase.Type == store.ItemTypeStory {
-			prefix = "us"
-		}
-		branch = fmt.Sprintf("feature/%s%d-%s", prefix, branchBase.Number, store.Slugify(branchBase.Title))
-	}
-
-	var ctxLines []string
-	if parent != nil {
-		ctxLines = append(ctxLines, fmt.Sprintf("Context: %s #%d %q. %s", parent.Type, parent.Number, parent.Title, parent.Description))
-	}
-	if grandparent != nil {
-		ctxLines = append(ctxLines, fmt.Sprintf("%s #%d %q.", grandparent.Type, grandparent.Number, grandparent.Title))
-	}
-	taskBody := strings.TrimSpace(item.Description + "\n" + item.AcceptanceCriteria)
-	prompt := expandPrompt("prompt.md", map[string]string{
-		"taskId":    fmt.Sprint(item.Number),
-		"taskTitle": item.Title,
-		"taskBody":  taskBody,
-		"context":   strings.Join(ctxLines, "\n"),
-		"branch":    branch,
-		"repos":     formatAgentRepos(repos),
-		"close":     "nightshift close",
-	})
 
 	runID := store.NewID(10)
 	sessionID := store.NewUUID()
@@ -315,6 +268,75 @@ func (m *Manager) StartTaskWithOptions(ctx context.Context, teamID string, itemN
 	}
 	m.launchAsync(run, boot, user, claudeToken, ghToken, copilotToken, antigravityToken)
 	return run, nil
+}
+
+// PreviewPrompt returns the exact branch, resolved repos, and prompt that would be sent to the agent.
+func (m *Manager) PreviewPrompt(ctx context.Context, teamID string, itemNum int64) (branch string, aliases []string, prompt string, err error) {
+	team, err := m.store.GetTeam(ctx, teamID)
+	if err != nil {
+		return "", nil, "", err
+	}
+	item, err := m.store.GetWorkItem(ctx, teamID, itemNum)
+	if err != nil {
+		return "", nil, "", err
+	}
+	var parent, grandparent *store.WorkItem
+	if item.ParentNumber > 0 {
+		parent, _ = m.store.GetWorkItem(ctx, teamID, item.ParentNumber)
+		if parent != nil && parent.ParentNumber > 0 {
+			grandparent, _ = m.store.GetWorkItem(ctx, teamID, parent.ParentNumber)
+		}
+	}
+	branch, aliases, _, _, prompt = buildTaskPrompt(team, item, parent, grandparent)
+	return branch, aliases, prompt, nil
+}
+
+func buildTaskPrompt(team *store.Team, item, parent, grandparent *store.WorkItem) (branch string, aliases []string, repos []AgentRepo, unknown []string, prompt string) {
+	aliases = store.ResolveItemRepos(item, parent, grandparent)
+	for _, a := range aliases {
+		tr, ok := team.FindRepo(a)
+		if !ok {
+			unknown = append(unknown, a)
+			continue
+		}
+		repos = append(repos, AgentRepo{
+			Alias:        tr.Alias,
+			URL:          tr.URL,
+			DefaultBase:  tr.DefaultBase,
+			AllowedTools: tr.AllowedTools,
+			Model:        tr.Model,
+		})
+	}
+	branchBase := item
+	if parent != nil && parent.Type == store.ItemTypeStory {
+		branchBase = parent
+	}
+	branch = item.Branch
+	if branch == "" {
+		prefix := "task"
+		if branchBase.Type == store.ItemTypeStory {
+			prefix = "us"
+		}
+		branch = fmt.Sprintf("feature/%s%d-%s", prefix, branchBase.Number, store.Slugify(branchBase.Title))
+	}
+	var ctxLines []string
+	if parent != nil {
+		ctxLines = append(ctxLines, fmt.Sprintf("Context: %s #%d %q. %s", parent.Type, parent.Number, parent.Title, parent.Description))
+	}
+	if grandparent != nil {
+		ctxLines = append(ctxLines, fmt.Sprintf("%s #%d %q.", grandparent.Type, grandparent.Number, grandparent.Title))
+	}
+	taskBody := strings.TrimSpace(item.Description + "\n" + item.AcceptanceCriteria)
+	prompt = expandPrompt("prompt.md", map[string]string{
+		"taskId":    fmt.Sprint(item.Number),
+		"taskTitle": item.Title,
+		"taskBody":  taskBody,
+		"context":   strings.Join(ctxLines, "\n"),
+		"branch":    branch,
+		"repos":     formatAgentRepos(repos),
+		"close":     "nightshift close",
+	})
+	return branch, aliases, repos, unknown, prompt
 }
 
 // ResumeRun restarts a paused run using prompt-resume.md on the same branch/session.
