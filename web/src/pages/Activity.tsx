@@ -73,6 +73,20 @@ export function Activity() {
     await refreshActiveRuns();
   }
 
+  async function retry(run: Run) {
+    setError(null);
+    try {
+      await api.startItem(run.teamId, run.itemNumber, {
+        agent: run.agent,
+        model: run.model,
+      });
+      await load();
+      await refreshActiveRuns();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to retry run");
+    }
+  }
+
   const stats = useMemo(() => {
     return {
       active: runs.filter((r) => r.status === "running" || r.status === "starting").length,
@@ -209,6 +223,11 @@ export function Activity() {
                           Stop
                         </button>
                       )}
+                      {(r.status === "failed" || r.status === "stopped" || r.status === "needs_attention") && (
+                        <button className="btn primary sm" onClick={() => void retry(r)}>
+                          <i className="fa-solid fa-rotate-right" aria-hidden="true" /> Retry
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -256,6 +275,12 @@ function WatchRunModal({ run, onClose }: { run: Run; onClose: () => void }) {
         {run.branch && <code className="small">{run.branch}</code>}
       </div>
       {run.summary && <p className="muted">{run.summary}</p>}
+      {run.errorLog && (
+        <div className="wi-group">
+          <span className="wi-label">Saved Error Tail</span>
+          <pre className="prompt-preview">{run.errorLog}</pre>
+        </div>
+      )}
       <div className="log activity-log">
         {events.length === 0 ? (
           <div className="log-entry debug">No live events buffered for this run.</div>

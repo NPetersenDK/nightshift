@@ -146,6 +146,8 @@ func (k *K8sRuntime) StartAgent(ctx context.Context, spec StartAgentSpec) (strin
 		"nightshift/run-id":            spec.RunID,
 	}
 
+	runAsNonRoot := true
+	allowPrivEsc := false
 	job := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      jobName,
@@ -163,7 +165,13 @@ func (k *K8sRuntime) StartAgent(ctx context.Context, spec StartAgentSpec) (strin
 					RestartPolicy:      corev1.RestartPolicyNever,
 					ServiceAccountName: k.cfg.K8sAgentServiceAccount,
 					ImagePullSecrets:   k.imagePullSecrets(),
-					Volumes:            volumes,
+					SecurityContext: &corev1.PodSecurityContext{
+						RunAsNonRoot: &runAsNonRoot,
+						SeccompProfile: &corev1.SeccompProfile{
+							Type: corev1.SeccompProfileTypeRuntimeDefault,
+						},
+					},
+					Volumes: volumes,
 					Containers: []corev1.Container{{
 						Name:            "agent",
 						Image:           k.cfg.AgentImage,
@@ -172,6 +180,12 @@ func (k *K8sRuntime) StartAgent(ctx context.Context, spec StartAgentSpec) (strin
 						Env:             env,
 						VolumeMounts:    mounts,
 						Resources:       k.resources(),
+						SecurityContext: &corev1.SecurityContext{
+							AllowPrivilegeEscalation: &allowPrivEsc,
+							Capabilities: &corev1.Capabilities{
+								Drop: []corev1.Capability{"ALL"},
+							},
+						},
 					}},
 				},
 			},

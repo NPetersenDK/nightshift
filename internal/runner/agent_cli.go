@@ -92,6 +92,10 @@ func RunAgentCLI() error {
 		}
 	}
 
+	if boot.SkillsRepo != "" {
+		installSkillsRepo(boot.SkillsRepo, boot.SkillsBranch)
+	}
+
 	agent := strings.ToLower(strings.TrimSpace(boot.Agent))
 	if agent == "" {
 		agent = strings.ToLower(strings.TrimSpace(os.Getenv("NIGHTSHIFT_AGENT")))
@@ -153,6 +157,54 @@ func RunAgentCLI() error {
 	}
 	_ = cmd.Wait()
 	return nil
+}
+
+func installSkillsRepo(repoURL, branch string) {
+	if branch == "" {
+		branch = "main"
+	}
+	dest := filepath.Join(os.TempDir(), "nightshift-skills")
+	_ = os.RemoveAll(dest)
+	out, err := exec.Command("git", "clone", "--depth", "1", "--branch", branch, repoURL, dest).CombinedOutput()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: failed to clone skills repo %s (%s): %s\n", repoURL, branch, strings.TrimSpace(string(out)))
+		return
+	}
+	srcDir := dest
+	if fi, err := os.Stat(filepath.Join(dest, "skills")); err == nil && fi.IsDir() {
+		srcDir = filepath.Join(dest, "skills")
+	}
+	entries, err := os.ReadDir(srcDir)
+	if err != nil {
+		return
+	}
+	home, _ := os.UserHomeDir()
+	if home == "" {
+		home = "/home/agent"
+	}
+	targets := []string{
+		filepath.Join(home, ".claude", "skills"),
+		filepath.Join(home, ".gemini", "config", "skills"),
+		filepath.Join(home, ".agents", "skills"),
+		filepath.Join(home, ".copilot", "skills"),
+	}
+	for _, t := range targets {
+		_ = os.MkdirAll(t, 0o755)
+	}
+	for _, ent := range entries {
+		if !ent.IsDir() || strings.HasPrefix(ent.Name(), ".") {
+			continue
+		}
+		skillPath := filepath.Join(srcDir, ent.Name())
+		if _, err := os.Stat(filepath.Join(skillPath, "SKILL.md")); err != nil {
+			continue
+		}
+		for _, t := range targets {
+			link := filepath.Join(t, ent.Name())
+			_ = os.RemoveAll(link)
+			_ = os.Symlink(skillPath, link)
+		}
+	}
 }
 
 func buildClaudeArgs(boot BootstrapPayload) []string {

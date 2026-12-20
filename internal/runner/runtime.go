@@ -41,6 +41,8 @@ type BootstrapPayload struct {
 	Branch        string            `json:"branch"`
 	Agent         string            `json:"agent,omitempty"`
 	Repos         []AgentRepo       `json:"repos"`
+	SkillsRepo    string            `json:"skillsRepo,omitempty"`
+	SkillsBranch  string            `json:"skillsBranch,omitempty"`
 	Prompt        string            `json:"prompt"`
 	Model         string            `json:"model,omitempty"`
 	Models        map[string]string `json:"models,omitempty"`

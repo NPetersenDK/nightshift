@@ -54,6 +54,8 @@ type Config struct {
 	K8sJobTTLSeconds       int32
 
 	AgentImage          string
+	SkillsRepo          string
+	SkillsBranch        string
 	DockerNetwork       string
 	DockerMemory        string
 	DockerCPUs          string
@@ -236,6 +238,8 @@ func Load() (*Config, error) {
 		K8sClaudeHomePVC:       strings.TrimSpace(os.Getenv("NIGHTSHIFT_K8S_CLAUDE_HOME_PVC")),
 		K8sJobTTLSeconds:       int32(envInt("NIGHTSHIFT_K8S_JOB_TTL_SECONDS", 300)),
 		AgentImage:             envStr("NIGHTSHIFT_AGENT_IMAGE", "ghcr.io/npetersendk/nightshift-agent:latest"),
+		SkillsRepo:             strings.TrimSpace(os.Getenv("NIGHTSHIFT_SKILLS_REPO")),
+		SkillsBranch:           envStr("NIGHTSHIFT_SKILLS_BRANCH", "main"),
 		DockerNetwork:          strings.TrimSpace(os.Getenv("NIGHTSHIFT_DOCKER_NETWORK")),
 		DockerMemory:           envStr("NIGHTSHIFT_DOCKER_MEMORY", "8g"),
 		DockerCPUs:             envStr("NIGHTSHIFT_DOCKER_CPUS", "4"),

@@ -7,7 +7,7 @@ import { useConfirm } from "../design/Confirm";
 import { Empty } from "../design/Empty";
 import { Modal } from "../design/Modal";
 import { useDragBetween } from "../dnd";
-import type { AgentProvider, ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
+import type { AgentProvider, ItemPriority, ItemStatus, ItemType, Run, Sprint, TeamMember, WorkItem } from "../types";
 
 type BoardView = "taskboard" | "flat";
 
@@ -57,10 +57,12 @@ export function Board() {
   const { activeTeam, me, refreshActiveRuns } = useApp();
   const [items, setItems] = useState<WorkItem[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [members, setMembers] = useState<TeamMember[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [sprintFilter, setSprintFilter] = useState<string>("all");
   const [featureFilter, setFeatureFilter] = useState<number | null>(null);
   const [search, setSearch] = useState("");
+  const [showDone, setShowDone] = useState(true);
   const [viewMode, setViewMode] = useState<BoardView>("taskboard");
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
@@ -88,14 +90,16 @@ export function Board() {
   const load = useCallback(async () => {
     if (!teamId) return;
     try {
-      const [its, sps, rns] = await Promise.all([
+      const [its, sps, rns, mems] = await Promise.all([
         api.listItems(teamId),
         api.listSprints(teamId),
         api.listRuns(teamId),
+        api.listMembers(teamId).catch(() => [] as TeamMember[]),
       ]);
       setItems(its);
       setSprints(sps);
       setRuns(rns);
+      setMembers(mems);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load board");
@@ -169,6 +173,7 @@ export function Board() {
     const q = search.trim().toLowerCase();
     return items.filter((it) => {
       if (it.type !== "task") return false;
+      if (!showDone && it.status === "done") return false;
       if (sprintFilter !== "all") {
         if (sprintFilter === "none" && it.sprintId) return false;
         if (sprintFilter !== "none" && it.sprintId !== sprintFilter) return false;
@@ -180,7 +185,7 @@ export function Board() {
       }
       return true;
     });
-  }, [items, sprintFilter, featureFilter, search, featureOfItem]);
+  }, [items, sprintFilter, featureFilter, search, featureOfItem, showDone]);
 
   const visibleStories = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -265,7 +270,7 @@ export function Board() {
     }
   };
 
-  async function startAgentRun(it: WorkItem, agent?: AgentProvider, rethrow = false) {
+  async function startAgentRun(it: WorkItem, agent?: AgentProvider, model?: string, rethrow = false) {
     if (!teamId) return;
     if (!aiEnabled) {
       const msg = "AI agents are disabled for this team.";
@@ -282,7 +287,7 @@ export function Board() {
     }
     setBusyItem(it.number);
     try {
-      await api.startItem(teamId, it.number, { agent: chosen });
+      await api.startItem(teamId, it.number, { agent: chosen, model: model?.trim() || undefined });
       await load();
       await refreshActiveRuns();
     } catch (e) {
@@ -775,6 +780,14 @@ export function Board() {
             Flat
           </button>
         </div>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={showDone}
+            onChange={(e) => setShowDone(e.target.checked)}
+          />
+          <span>Show done tasks</span>
+        </label>
       </div>
 
       {features.length > 0 && (
@@ -822,8 +835,9 @@ export function Board() {
           item={selected}
           allItems={items}
           sprints={sprints}
+          members={members}
           repos={activeTeam.repos.map((r) => r.alias)}
-          run={selected.activeRunId ? runsById.get(selected.activeRunId) : undefined}
+          run={selected.activeRunId ? runsById.get(selected.activeRunId) : runs.find((r) => r.itemNumber === selected.number)}
           aiEnabled={aiEnabled}
           availableAgents={availableAgents}
           defaultAgent={me.defaultAgent}
@@ -837,7 +851,7 @@ export function Board() {
             setSelected(null);
             setCreateTarget({ type, parentNumber, sprintId });
           }}
-          onStart={(it, agent) => startAgentRun(it, agent, true)}
+          onStart={(it, agent, model) => startAgentRun(it, agent, model, true)}
           onQueue={(it) => toggleQueue(it, true)}
           onStop={(runId) => stopRun(runId, true)}
         />

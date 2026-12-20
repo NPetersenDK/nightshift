@@ -48,6 +48,8 @@ export const api = {
     req<Team>(`/api/teams/${encodeURIComponent(teamId)}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteTeam: (teamId: string) =>
     req<{ status: string }>(`/api/teams/${encodeURIComponent(teamId)}`, { method: "DELETE" }),
+  testWebhook: (teamId: string) =>
+    req<{ status: string }>(`/api/teams/${encodeURIComponent(teamId)}/webhook/test`, { method: "POST" }),
   listMembers: (teamId: string) =>
     req<TeamMember[]>(`/api/teams/${encodeURIComponent(teamId)}/members`),
   addMember: (teamId: string, body: { userSub?: string; identifier?: string; teamRole: "lead" | "member" }) =>

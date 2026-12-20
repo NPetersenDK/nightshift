@@ -45,6 +45,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/teams", s.requireAdmin(s.handleCreateTeam))
 	mux.Handle("PUT /api/teams/{teamId}", s.requireTeamLeadOrAdmin(s.handleUpdateTeam))
 	mux.Handle("DELETE /api/teams/{teamId}", s.requireAdmin(s.handleDeleteTeam))
+	mux.Handle("POST /api/teams/{teamId}/webhook/test", s.requireTeamLeadOrAdmin(s.handleTestWebhook))
 	mux.Handle("GET /api/teams/{teamId}/members", s.requireTeamAccess(s.handleListTeamMembers))
 	mux.Handle("POST /api/teams/{teamId}/members", s.requireTeamLeadOrAdmin(s.handleAddTeamMember))
 	mux.Handle("PATCH /api/teams/{teamId}/members/{memberKey}", s.requireTeamLeadOrAdmin(s.handleUpdateTeamMember))

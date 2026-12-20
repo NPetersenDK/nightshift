@@ -251,6 +251,12 @@ func (m *Manager) StartTaskWithOptions(ctx context.Context, teamID string, itemN
 	store.AppendHistory(item, user.Name, "run_started", detail)
 	_ = m.store.UpdateWorkItem(ctx, item)
 
+	skillsRepo := strings.TrimSpace(team.SkillsRepo)
+	skillsBranch := strings.TrimSpace(team.SkillsBranch)
+	if skillsRepo == "" {
+		skillsRepo = m.cfg.SkillsRepo
+		skillsBranch = m.cfg.SkillsBranch
+	}
 	boot := &BootstrapPayload{
 		RunID:         runID,
 		TeamID:        teamID,
@@ -258,6 +264,8 @@ func (m *Manager) StartTaskWithOptions(ctx context.Context, teamID string, itemN
 		Branch:        branch,
 		Agent:         agent,
 		Repos:         repos,
+		SkillsRepo:    skillsRepo,
+		SkillsBranch:  skillsBranch,
 		Prompt:        prompt,
 		Model:         model,
 		Models:        team.Models,
@@ -396,6 +404,12 @@ func (m *Manager) ResumeRun(ctx context.Context, prev *store.Run) (*store.Run, e
 	if agent == "" {
 		agent = store.AgentClaude
 	}
+	skillsRepo := strings.TrimSpace(team.SkillsRepo)
+	skillsBranch := strings.TrimSpace(team.SkillsBranch)
+	if skillsRepo == "" {
+		skillsRepo = m.cfg.SkillsRepo
+		skillsBranch = m.cfg.SkillsBranch
+	}
 	boot := &BootstrapPayload{
 		RunID:         prev.RunID,
 		TeamID:        prev.TeamID,
@@ -403,6 +417,8 @@ func (m *Manager) ResumeRun(ctx context.Context, prev *store.Run) (*store.Run, e
 		Branch:        prev.Branch,
 		Agent:         agent,
 		Repos:         repos,
+		SkillsRepo:    skillsRepo,
+		SkillsBranch:  skillsBranch,
 		Prompt:        prompt,
 		Model:         prev.Model,
 		Models:        team.Models,
@@ -557,6 +573,23 @@ func (m *Manager) finishRun(run *store.Run, status, summary string, resumeAfter 
 	run.ResumeAfter = resumeAfter
 	if status != store.RunPaused {
 		run.FinishedAt = &now
+	}
+	if status == store.RunFailed || status == store.RunNeedsAttention {
+		recent := m.hub.Recent(run.RunID)
+		if len(recent) > 20 {
+			recent = recent[len(recent)-20:]
+		}
+		var lines []string
+		for _, ev := range recent {
+			lines = append(lines, fmt.Sprintf("%s [%s] %s", ev.Timestamp.UTC().Format("15:04:05"), ev.Kind, ev.Message))
+		}
+		if len(lines) > 0 {
+			tail := strings.Join(lines, "\n")
+			if len(tail) > 4000 {
+				tail = tail[len(tail)-4000:]
+			}
+			run.ErrorLog = tail
+		}
 	}
 	_ = m.store.SaveRun(context.Background(), run)
 

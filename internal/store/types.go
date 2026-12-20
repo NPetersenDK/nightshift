@@ -167,6 +167,8 @@ type Team struct {
 	DefaultModel  string            `json:"defaultModel,omitempty"`
 	Models        map[string]string `json:"models,omitempty"`
 	AIDisabled    bool              `json:"aiDisabled,omitempty"`
+	SkillsRepo    string            `json:"skillsRepo,omitempty"`
+	SkillsBranch  string            `json:"skillsBranch,omitempty"`
 	NextItemSeq   int64             `json:"nextItemSeq"`
 	CreatedAt     time.Time         `json:"createdAt"`
 	UpdatedAt     time.Time         `json:"updatedAt"`
@@ -277,6 +279,7 @@ type Run struct {
 	ResumeAfter int64      `json:"resumeAfter,omitempty"`
 	Attempts    int        `json:"attempts"`
 	Summary     string     `json:"summary,omitempty"`
+	ErrorLog    string     `json:"errorLog,omitempty"`
 	PRLinks     []string   `json:"prLinks,omitempty"`
 	StartedAt   time.Time  `json:"startedAt"`
 	FinishedAt  *time.Time `json:"finishedAt,omitempty"`

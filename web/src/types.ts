@@ -38,6 +38,8 @@ export interface Team {
   defaultModel?: string;
   models?: Record<string, string>;
   aiDisabled?: boolean;
+  skillsRepo?: string;
+  skillsBranch?: string;
   nextItemSeq: number;
   createdAt: string;
   updatedAt: string;
@@ -161,6 +163,7 @@ export interface Run {
   resumeAfter?: number;
   attempts: number;
   summary?: string;
+  errorLog?: string;
   prLinks?: string[];
   startedAt: string;
   finishedAt?: string;

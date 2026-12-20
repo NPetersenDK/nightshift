@@ -22,7 +22,10 @@ export function Admin() {
   const [repoBase, setRepoBase] = useState("main");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookFormat, setWebhookFormat] = useState("json");
+  const [skillsRepo, setSkillsRepo] = useState("");
+  const [skillsBranch, setSkillsBranch] = useState("main");
   const [aiEnabled, setAiEnabled] = useState(true);
+  const [webhookMsg, setWebhookMsg] = useState<string | null>(null);
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
@@ -56,7 +59,10 @@ export function Admin() {
       void loadMembers(selectedTeam.id);
       setWebhookUrl(selectedTeam.webhookUrl ?? "");
       setWebhookFormat(selectedTeam.webhookFormat || "json");
+      setSkillsRepo(selectedTeam.skillsRepo ?? "");
+      setSkillsBranch(selectedTeam.skillsBranch || "main");
       setAiEnabled(!selectedTeam.aiDisabled);
+      setWebhookMsg(null);
     }
   }, [selectedTeam, loadMembers]);
 
@@ -119,10 +125,24 @@ export function Admin() {
       ...selectedTeam,
       webhookUrl,
       webhookFormat,
+      skillsRepo,
+      skillsBranch,
       aiDisabled: !aiEnabled,
     });
     await load();
     await refreshMe();
+  }
+
+  async function sendTestWebhook() {
+    if (!selectedTeam) return;
+    setWebhookMsg(null);
+    setError(null);
+    try {
+      await api.testWebhook(selectedTeam.id);
+      setWebhookMsg("Test webhook sent.");
+    } catch (ex) {
+      setError(ex instanceof Error ? ex.message : "Failed to send test webhook");
+    }
   }
 
   async function deleteTeam(t: Team) {
@@ -225,8 +245,36 @@ export function Admin() {
                     onChange={(e) => setWebhookUrl(e.target.value)}
                   />
                 </label>
+                <div className="row wrap">
+                  <label className="grow">
+                    Skills repository URL (optional)
+                    <input
+                      placeholder="https://github.com/org/agent-skills.git"
+                      value={skillsRepo}
+                      onChange={(e) => setSkillsRepo(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Branch
+                    <input
+                      className="w-short"
+                      placeholder="main"
+                      value={skillsBranch}
+                      onChange={(e) => setSkillsBranch(e.target.value)}
+                    />
+                  </label>
+                </div>
+                {webhookMsg && <div className="alert ok">{webhookMsg}</div>}
                 <div className="row end">
-                  <button className="btn primary sm" onClick={() => void saveTeamSettings()}>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    disabled={!selectedTeam.webhookUrl}
+                    onClick={() => void sendTestWebhook()}
+                  >
+                    Send Test Webhook
+                  </button>
+                  <button className="btn primary" onClick={() => void saveTeamSettings()}>
                     Save Settings
                   </button>
                 </div>

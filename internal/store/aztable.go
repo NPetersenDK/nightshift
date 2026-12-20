@@ -338,6 +338,8 @@ type teamEntity struct {
 	DefaultModel   string `json:"DefaultModel"`
 	ModelsJSON     string `json:"ModelsJSON"`
 	AIDisabled     bool   `json:"AIDisabled"`
+	SkillsRepo     string `json:"SkillsRepo"`
+	SkillsBranch   string `json:"SkillsBranch"`
 	NextItemSeq    int64  `json:"NextItemSeq"`
 	CreatedAt      string `json:"CreatedAt"`
 	UpdatedAt      string `json:"UpdatedAt"`
@@ -355,6 +357,8 @@ func (e teamEntity) toModel() *Team {
 		DefaultModel:  e.DefaultModel,
 		Models:        unmarshalJSON[map[string]string](e.ModelsJSON),
 		AIDisabled:    e.AIDisabled,
+		SkillsRepo:    e.SkillsRepo,
+		SkillsBranch:  e.SkillsBranch,
 		NextItemSeq:   e.NextItemSeq,
 	}
 	if t.Repos == nil {
@@ -377,6 +381,8 @@ func teamToEntity(t *Team) teamEntity {
 		DefaultModel:   t.DefaultModel,
 		ModelsJSON:     mustJSON(t.Models),
 		AIDisabled:     t.AIDisabled,
+		SkillsRepo:     t.SkillsRepo,
+		SkillsBranch:   t.SkillsBranch,
 		NextItemSeq:    t.NextItemSeq,
 		CreatedAt:      t.CreatedAt.UTC().Format(time.RFC3339Nano),
 		UpdatedAt:      t.UpdatedAt.UTC().Format(time.RFC3339Nano),
@@ -931,6 +937,7 @@ type runEntity struct {
 	ResumeAfter int64  `json:"ResumeAfter"`
 	Attempts    int    `json:"Attempts"`
 	Summary     string `json:"Summary"`
+	ErrorLog    string `json:"ErrorLog"`
 	PRLinksJSON string `json:"PRLinksJSON"`
 	StartedAt   string `json:"StartedAt"`
 	FinishedAt  string `json:"FinishedAt"`
@@ -955,6 +962,7 @@ func (e runEntity) toModel() *Run {
 		ResumeAfter: e.ResumeAfter,
 		Attempts:    e.Attempts,
 		Summary:     e.Summary,
+		ErrorLog:    e.ErrorLog,
 		PRLinks:     unmarshalJSON[[]string](e.PRLinksJSON),
 	}
 	r.StartedAt, _ = time.Parse(time.RFC3339Nano, e.StartedAt)
@@ -992,6 +1000,7 @@ func (s *AzureTableStore) SaveRun(ctx context.Context, run *Run) error {
 		ResumeAfter: run.ResumeAfter,
 		Attempts:    run.Attempts,
 		Summary:     run.Summary,
+		ErrorLog:    run.ErrorLog,
 		PRLinksJSON: mustJSON(run.PRLinks),
 		StartedAt:   run.StartedAt.UTC().Format(time.RFC3339Nano),
 		FinishedAt:  fin,

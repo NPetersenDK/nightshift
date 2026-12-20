@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useConfirm } from "../design/Confirm";
 import { Modal } from "../design/Modal";
-import type { ActivityEvent, AgentProvider, ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
+import type { ActivityEvent, AgentProvider, ItemPriority, ItemStatus, ItemType, Run, Sprint, TeamMember, WorkItem } from "../types";
 
 const AGENT_LABELS: Record<AgentProvider, string> = {
   claude: "Claude Code",
@@ -26,6 +26,7 @@ export function WorkItemModal({
   item,
   allItems,
   sprints,
+  members = [],
   repos,
   run,
   aiEnabled = true,
@@ -43,6 +44,7 @@ export function WorkItemModal({
   item: WorkItem;
   allItems: WorkItem[];
   sprints: Sprint[];
+  members?: TeamMember[];
   repos: string[];
   run?: Run;
   aiEnabled?: boolean;
@@ -52,7 +54,7 @@ export function WorkItemModal({
   onChanged: () => void;
   onSelectItem: (next: WorkItem) => void;
   onCreateChild?: (type: ItemType, parentNumber: number, sprintId: string) => void;
-  onStart?: (it: WorkItem, agent?: AgentProvider) => Promise<void> | void;
+  onStart?: (it: WorkItem, agent?: AgentProvider, model?: string) => Promise<void> | void;
   onQueue?: (it: WorkItem) => Promise<void> | void;
   onStop?: (runId: string) => Promise<void> | void;
 }) {
@@ -63,6 +65,7 @@ export function WorkItemModal({
   const [priority, setPriority] = useState<ItemPriority>(item.priority);
   const [sprintId, setSprintId] = useState(item.sprintId ?? "");
   const [parentNumber, setParentNumber] = useState(item.parentNumber ? String(item.parentNumber) : "");
+  const [assigneeSub, setAssigneeSub] = useState(item.assigneeSub ?? "");
   const [keepOpen, setKeepOpen] = useState(Boolean(item.keepOpen));
   const [selRepos, setSelRepos] = useState<string[]>(item.repos ?? []);
   const [noteText, setNoteText] = useState("");
@@ -76,6 +79,7 @@ export function WorkItemModal({
       ? defaultAgent
       : availableAgents[0] ?? "claude"
   );
+  const [modelOverride, setModelOverride] = useState("");
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [confirm, confirmDialog] = useConfirm();
   const [saving, setSaving] = useState(false);
@@ -90,6 +94,7 @@ export function WorkItemModal({
     setPriority(item.priority);
     setSprintId(item.sprintId ?? "");
     setParentNumber(item.parentNumber ? String(item.parentNumber) : "");
+    setAssigneeSub(item.assigneeSub ?? "");
     setKeepOpen(Boolean(item.keepOpen));
     setSelRepos(item.repos ?? []);
     setNotes(item.notes ?? []);
@@ -163,6 +168,7 @@ export function WorkItemModal({
     setSaving(true);
     setErr(null);
     try {
+      const assigned = members.find((m) => m.userSub === assigneeSub);
       await api.updateItem(teamId, item.number, {
         title,
         description,
@@ -171,6 +177,8 @@ export function WorkItemModal({
         priority,
         sprintId: isFeature ? "" : sprintId,
         parentNumber: isFeature ? 0 : parentNumber ? Number(parentNumber) : 0,
+        assigneeSub: assigneeSub || "",
+        assigneeName: assigned?.userName || assigned?.pendingIdentifier || "",
         keepOpen: isFeature ? keepOpen : false,
         repos: selRepos,
       });
@@ -187,7 +195,7 @@ export function WorkItemModal({
     if (!onStart) return;
     setErr(null);
     try {
-      await onStart(item, availableAgents.length > 0 ? selectedAgent : undefined);
+      await onStart(item, availableAgents.length > 0 ? selectedAgent : undefined, modelOverride.trim() || undefined);
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : "Failed to start agent run");
     }
@@ -268,18 +276,27 @@ export function WorkItemModal({
                 ) : (
                   <>
                     {availableAgents.length > 0 && (
-                      <select
-                        className="wi-agent-select"
-                        aria-label="Agent"
-                        value={selectedAgent}
-                        onChange={(e) => setSelectedAgent(e.target.value as AgentProvider)}
-                      >
-                        {availableAgents.map((a) => (
-                          <option key={a} value={a}>
-                            {AGENT_LABELS[a]}
-                          </option>
-                        ))}
-                      </select>
+                      <>
+                        <select
+                          className="wi-agent-select"
+                          aria-label="Agent"
+                          value={selectedAgent}
+                          onChange={(e) => setSelectedAgent(e.target.value as AgentProvider)}
+                        >
+                          {availableAgents.map((a) => (
+                            <option key={a} value={a}>
+                              {AGENT_LABELS[a]}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          className="wi-model-input"
+                          placeholder="Model (default)"
+                          aria-label="Model override"
+                          value={modelOverride}
+                          onChange={(e) => setModelOverride(e.target.value)}
+                        />
+                      </>
                     )}
                     <button type="button" className="btn primary sm" onClick={() => void handleStart()}>
                       <i className="fa-solid fa-play" aria-hidden="true" /> Start Agent
@@ -332,6 +349,19 @@ export function WorkItemModal({
               <option value="medium">Medium</option>
               <option value="high">High</option>
               <option value="critical">Critical</option>
+            </select>
+          </label>
+          <label>
+            Assignee
+            <select value={assigneeSub} onChange={(e) => setAssigneeSub(e.target.value)}>
+              <option value="">Unassigned</option>
+              {members
+                .filter((m) => m.userSub)
+                .map((m) => (
+                  <option key={m.memberKey} value={m.userSub}>
+                    {m.userName || m.userEmail || m.userSub}
+                  </option>
+                ))}
             </select>
           </label>
           {!isFeature && (
@@ -406,6 +436,13 @@ export function WorkItemModal({
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {run && run.status === "failed" && run.errorLog && (
+              <div className="wi-group">
+                <span className="wi-label">Last Run Error</span>
+                <pre className="prompt-preview">{run.errorLog}</pre>
               </div>
             )}
 

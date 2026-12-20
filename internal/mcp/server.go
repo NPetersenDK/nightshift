@@ -365,6 +365,7 @@ func (svc *Service) buildServer() *mcp.Server {
 			return nil, nil, err
 		}
 		store.AppendNote(it, id.Name, in.Text)
+		store.AppendHistory(it, id.Name, "note", "Added comment via MCP")
 		if err := svc.Store.UpdateWorkItem(ctx, it); err != nil {
 			return nil, nil, err
 		}
@@ -372,17 +373,56 @@ func (svc *Service) buildServer() *mcp.Server {
 	})
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "start_task_with_claude",
-		Description: "Immediately start a Claude container run on a task using the authenticated user's tokens.",
+		Name:        "get_item_history",
+		Description: "Read the change and run history log of a Feature, User Story, or Task.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		TeamID string `json:"teamId"`
 		Number int64  `json:"number"`
+	}) (*mcp.CallToolResult, any, error) {
+		if err := svc.canAccess(ctx, userFromCtx(ctx), in.TeamID); err != nil {
+			return nil, nil, err
+		}
+		it, err := svc.Store.GetWorkItem(ctx, in.TeamID, in.Number)
+		if err != nil {
+			return nil, nil, err
+		}
+		return jsonResult(it.History)
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "get_item_prompt",
+		Description: "Preview the exact branch, resolved repositories, and generated prompt for a task.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		TeamID string `json:"teamId"`
+		Number int64  `json:"number"`
+	}) (*mcp.CallToolResult, any, error) {
+		if err := svc.canAccess(ctx, userFromCtx(ctx), in.TeamID); err != nil {
+			return nil, nil, err
+		}
+		branch, repos, prompt, err := svc.Runner.PreviewPrompt(ctx, in.TeamID, in.Number)
+		if err != nil {
+			return nil, nil, err
+		}
+		return jsonResult(map[string]any{"branch": branch, "repos": repos, "prompt": prompt})
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "start_task_with_claude",
+		Description: "Immediately start an agent container run (claude, copilot, or antigravity) on a task using the authenticated user's tokens.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		TeamID string `json:"teamId"`
+		Number int64  `json:"number"`
+		Agent  string `json:"agent,omitempty" jsonschema:"claude, copilot, or antigravity"`
+		Model  string `json:"model,omitempty" jsonschema:"optional model override"`
 	}) (*mcp.CallToolResult, any, error) {
 		id := userFromCtx(ctx)
 		if err := svc.canAccess(ctx, id, in.TeamID); err != nil {
 			return nil, nil, err
 		}
-		run, err := svc.Runner.StartTask(ctx, in.TeamID, in.Number, id.Subject, store.TriggerMCP)
+		run, err := svc.Runner.StartTaskWithOptions(ctx, in.TeamID, in.Number, id.Subject, store.TriggerMCP, runner.StartOptions{
+			Agent: in.Agent,
+			Model: in.Model,
+		})
 		if err != nil {
 			return nil, nil, err
 		}

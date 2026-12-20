@@ -200,6 +200,11 @@
   padding: 5px 10px;
   font-size: 13px;
 }
+.wi-model-input {
+  width: 140px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
 .wi-meta {
   display: flex;
   flex-wrap: wrap;

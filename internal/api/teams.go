@@ -7,6 +7,7 @@ import (
 
 	"nightshift/internal/auth"
 	"nightshift/internal/store"
+	"nightshift/internal/webhook"
 )
 
 func (s *Server) handleListTeams(w http.ResponseWriter, r *http.Request) {
@@ -39,6 +40,8 @@ type teamReq struct {
 	DefaultModel  string            `json:"defaultModel"`
 	Models        map[string]string `json:"models"`
 	AIDisabled    *bool             `json:"aiDisabled"`
+	SkillsRepo    string            `json:"skillsRepo"`
+	SkillsBranch  string            `json:"skillsBranch"`
 }
 
 func (s *Server) handleCreateTeam(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +77,8 @@ func (s *Server) handleCreateTeam(w http.ResponseWriter, r *http.Request) {
 		DefaultModel:  strings.TrimSpace(req.DefaultModel),
 		Models:        req.Models,
 		AIDisabled:    req.AIDisabled != nil && *req.AIDisabled,
+		SkillsRepo:    strings.TrimSpace(req.SkillsRepo),
+		SkillsBranch:  strings.TrimSpace(req.SkillsBranch),
 		CreatedAt:     time.Now().UTC(),
 	}
 	if err := s.Store.CreateTeam(r.Context(), t); err != nil {
@@ -125,6 +130,8 @@ func (s *Server) handleUpdateTeam(w http.ResponseWriter, r *http.Request) {
 	if req.AIDisabled != nil {
 		t.AIDisabled = *req.AIDisabled
 	}
+	t.SkillsRepo = strings.TrimSpace(req.SkillsRepo)
+	t.SkillsBranch = strings.TrimSpace(req.SkillsBranch)
 	if err := s.Store.UpdateTeam(r.Context(), t); err != nil {
 		handleStoreErr(w, err)
 		return
@@ -138,6 +145,24 @@ func (s *Server) handleDeleteTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *Server) handleTestWebhook(w http.ResponseWriter, r *http.Request) {
+	t, err := s.Store.GetTeam(r.Context(), r.PathValue("teamId"))
+	if err != nil {
+		handleStoreErr(w, err)
+		return
+	}
+	if strings.TrimSpace(t.WebhookURL) == "" {
+		writeError(w, http.StatusBadRequest, "webhook URL is not configured for this team")
+		return
+	}
+	wh := webhook.Webhook{URL: t.WebhookURL, Format: t.WebhookFormat}
+	if err := wh.Send(0, "Test notification from Nightshift ("+t.Name+")", s.Cfg.PublicURL, nil); err != nil {
+		writeError(w, http.StatusBadGateway, "webhook delivery failed: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
 }
 
 func (s *Server) handleListTeamMembers(w http.ResponseWriter, r *http.Request) {
