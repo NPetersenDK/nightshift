@@ -48,8 +48,8 @@
 .tb-head,
 .tb-row {
   display: grid;
-  grid-template-columns: 290px repeat(3, minmax(240px, 1fr));
-  min-width: 1010px;
+  grid-template-columns: 270px repeat(3, minmax(260px, 1fr));
+  min-width: 1050px;
 }
 .tb-head {
   border-bottom: 1px solid var(--border);
@@ -87,9 +87,10 @@
   padding: 12px;
   border-left: 1px solid var(--border);
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-content: flex-start;
   gap: 10px;
-  min-height: 120px;
+  min-height: 110px;
   transition: background 0.12s ease;
 }
 .tb-col-cell[data-over] {
@@ -105,7 +106,7 @@
   flex-wrap: wrap;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
-  min-width: 1010px;
+  min-width: 1050px;
 }
 .tb-collapsed:last-child {
   border-bottom: 0;
@@ -120,21 +121,24 @@
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  cursor: pointer;
 }
 .story-card:hover {
   border-color: var(--accent-edge);
   border-left-color: var(--info);
 }
 .board-card {
+  width: 100%;
+  max-width: 340px;
   background: var(--inset);
   border: 1px solid var(--border-strong);
   border-left: 3px solid var(--warn);
   border-radius: 8px;
-  padding: 12px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   cursor: grab;
 }
 .board-card:hover {
@@ -144,6 +148,9 @@
 .board-card.dragging {
   opacity: 0.45;
   cursor: grabbing;
+}
+.feature-icon {
+  color: var(--link);
 }
 .story-icon {
   color: var(--info);
@@ -166,6 +173,73 @@
   color: var(--link);
 }
 
+/* Azure DevOps-style Work Item Modal */
+.wi-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 0 12px 14px;
+  border-bottom: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+}
+.wi-head-feature {
+  border-left-color: var(--link);
+}
+.wi-head-story {
+  border-left-color: var(--info);
+}
+.wi-head-task {
+  border-left-color: var(--warn);
+}
+.wi-title-input {
+  width: 100%;
+  font-size: 20px;
+  font-weight: 700;
+}
+.wi-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.wi-meta label {
+  min-width: 160px;
+}
+.wi-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .wi-body {
+    grid-template-columns: 1fr;
+  }
+}
+.wi-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.wi-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.wi-section {
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* Backlog hierarchy indentation */
 .tree-children {
   margin-left: 20px;
@@ -183,6 +257,10 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  cursor: pointer;
+}
+.tree-item:hover {
+  border-color: var(--accent-edge);
 }
 
 /* Activity log & usage bars */
@@ -197,7 +275,8 @@
   min-width: 150px;
 }
 .wide-content {
-  max-width: 1520px;
+  max-width: none;
+  padding: 24px 28px;
 }
 .code-block {
   background: var(--inset);
@@ -235,8 +314,21 @@
   justify-content: center;
 }
 .dialog-md {
-  width: min(560px, calc(100vw - 32px));
+  width: min(680px, calc(100vw - 48px));
+  max-width: none;
+  text-align: left;
 }
 .dialog-lg {
-  width: min(820px, calc(100vw - 32px));
+  width: min(960px, calc(100vw - 48px));
+  max-width: none;
+  max-height: 90vh;
+  overflow-y: auto;
+  text-align: left;
+}
+.dialog-xl {
+  width: min(1280px, calc(100vw - 48px));
+  max-width: none;
+  max-height: 92vh;
+  overflow-y: auto;
+  text-align: left;
 }

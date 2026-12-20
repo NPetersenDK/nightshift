@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
 import { useApp } from "../auth";
+import { WorkItemModal } from "../components/WorkItemModal";
 import { useConfirm } from "../design/Confirm";
 import { Empty } from "../design/Empty";
 import { Modal } from "../design/Modal";
 import { useDragBetween } from "../dnd";
-import type { ActivityEvent, ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
+import type { ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
 
 type BoardView = "taskboard" | "flat";
 
@@ -171,7 +172,6 @@ export function Board() {
     });
   }, [items, sprintFilter, featureFilter, search, featureOfItem]);
 
-  // All stories matching active Sprint/Feature filter (even with 0 tasks so they appear immediately as rows).
   const visibleStories = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((it) => {
@@ -190,7 +190,6 @@ export function Board() {
     });
   }, [items, sprintFilter, featureFilter, search, featureOfItem, visibleTasks, storyOfTask]);
 
-  // Rows shown in the DevOps Taskboard: every visible Story + an unparented row when orphan tasks exist.
   const taskboardRows = useMemo(() => {
     const rows: { key: number; story: WorkItem | null; tasks: WorkItem[] }[] = visibleStories.map((st) => ({
       key: st.number,
@@ -302,6 +301,12 @@ export function Board() {
     }
   }
 
+  const openCard = (e: React.MouseEvent, it: WorkItem) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input, select")) return;
+    setSelected(it);
+  };
+
   if (!activeTeam) {
     return (
       <div className="stack">
@@ -339,50 +344,46 @@ export function Board() {
         className={`board-card ${drag.className}`}
         onDragStart={drag.onDragStart}
         onDragEnd={drag.onDragEnd}
+        onClick={(e) => openCard(e, it)}
       >
-        <div className="row between tight">
-          <span className="small mono">
-            <i className="fa-solid fa-clipboard-check task-icon" aria-hidden="true" /> #{it.number}
-          </span>
-          <div className="row tight wrap">
-            <span className={priorityBadge(it.priority)}>{it.priority}</span>
-            {isRunning && (
-              <span className="badge ok live">
-                <i className="fa-solid fa-robot" aria-hidden="true" /> Running
-              </span>
-            )}
-            {isPaused && (
-              <span className="badge warn">
-                <i className="fa-solid fa-pause" aria-hidden="true" /> Paused
-              </span>
-            )}
-            {it.queuedForAuto && !it.activeRunId && (
-              <span className="badge info">
-                <i className="fa-solid fa-clock" aria-hidden="true" /> Queued
-              </span>
-            )}
-          </div>
+        <div className="row tight">
+          <i className="fa-solid fa-clipboard-check task-icon" aria-hidden="true" />
+          <span className="small mono muted">{it.number}</span>
+          <button type="button" className="card-title-btn grow" onClick={() => setSelected(it)}>
+            {it.title}
+          </button>
         </div>
-        <button type="button" className="card-title-btn" onClick={() => setSelected(it)}>
-          {it.title}
-        </button>
+        <div className="row wrap tight">
+          <span className={priorityBadge(it.priority)}>{it.priority}</span>
+          {repos.map((r) => (
+            <span key={r} className="badge accent">
+              {r}
+            </span>
+          ))}
+          {isRunning && (
+            <span className="badge ok live">
+              <i className="fa-solid fa-robot" aria-hidden="true" /> Running
+            </span>
+          )}
+          {isPaused && (
+            <span className="badge warn">
+              <i className="fa-solid fa-pause" aria-hidden="true" /> Paused
+            </span>
+          )}
+          {it.queuedForAuto && !it.activeRunId && (
+            <span className="badge info">
+              <i className="fa-solid fa-clock" aria-hidden="true" /> Queued
+            </span>
+          )}
+          {it.prLinks && it.prLinks.length > 0 && (
+            <a className="badge ok" href={it.prLinks[0]} target="_blank" rel="noreferrer">
+              <i className="fa-solid fa-code-pull-request" aria-hidden="true" /> {it.prLinks.length} PR
+            </a>
+          )}
+        </div>
         {parent && (
           <div className="small muted truncate">
             <i className="fa-solid fa-bookmark" aria-hidden="true" /> #{parent.number} {parent.title}
-          </div>
-        )}
-        {(repos.length > 0 || (it.prLinks && it.prLinks.length > 0)) && (
-          <div className="row wrap tight">
-            {repos.map((r) => (
-              <span key={r} className="badge accent">
-                {r}
-              </span>
-            ))}
-            {it.prLinks && it.prLinks.length > 0 && (
-              <a className="badge ok" href={it.prLinks[0]} target="_blank" rel="noreferrer">
-                <i className="fa-solid fa-code-pull-request" aria-hidden="true" /> {it.prLinks.length} PR
-              </a>
-            )}
           </div>
         )}
         {it.status !== "done" && (
@@ -489,7 +490,7 @@ export function Board() {
                 {story ? (
                   <>
                     <i className="fa-solid fa-book-open story-icon" aria-hidden="true" />
-                    <span className="small mono muted">#{story.number}</span>
+                    <span className="small mono muted">{story.number}</span>
                     <button
                       type="button"
                       className="card-title-btn"
@@ -548,37 +549,39 @@ export function Board() {
                 >
                   <i className="fa-solid fa-caret-down" aria-hidden="true" />
                 </button>
-                <div className="story-card">
+                <div
+                  className="story-card"
+                  onClick={(e) => {
+                    if (story) openCard(e, story);
+                  }}
+                >
                   {story ? (
                     <>
-                      <div className="row between tight">
-                        <span className="small mono">
-                          <i className="fa-solid fa-book-open story-icon" aria-hidden="true" /> #{story.number}
-                        </span>
+                      <div className="row tight">
+                        <i className="fa-solid fa-book-open story-icon" aria-hidden="true" />
+                        <span className="small mono muted">{story.number}</span>
+                        <button
+                          type="button"
+                          className="card-title-btn grow"
+                          onClick={() => setSelected(story)}
+                        >
+                          {story.title}
+                        </button>
+                      </div>
+                      <div className="row wrap tight">
                         <span className={statusBadge(story.status)}>
                           {story.status.replace("_", " ")}
                         </span>
+                        {storyRepos.map((r) => (
+                          <span key={r} className="badge accent">
+                            {r}
+                          </span>
+                        ))}
                       </div>
-                      <button
-                        type="button"
-                        className="card-title-btn"
-                        onClick={() => setSelected(story)}
-                      >
-                        {story.title}
-                      </button>
                       {parentFeat && (
                         <div className="small muted truncate">
-                          <i className="fa-solid fa-trophy" aria-hidden="true" /> #{parentFeat.number}{" "}
+                          <i className="fa-solid fa-trophy feature-icon" aria-hidden="true" /> #{parentFeat.number}{" "}
                           {parentFeat.title}
-                        </div>
-                      )}
-                      {storyRepos.length > 0 && (
-                        <div className="row wrap tight">
-                          {storyRepos.map((r) => (
-                            <span key={r} className="badge accent">
-                              {r}
-                            </span>
-                          ))}
                         </div>
                       )}
                       <div>
@@ -693,7 +696,7 @@ export function Board() {
         </div>
       </div>
       <p className="muted">
-        User Stories sit on the left with their Tasks grouped across Start, In Progress, and Done. Drag Tasks across columns or between Stories.
+        User Stories sit on the left with their Tasks grouped across Start, In Progress, and Done. Click any card for details, or drag Tasks across columns and Stories.
       </p>
 
       {(!me.hasClaudeToken || !me.hasGHToken) && (
@@ -781,7 +784,7 @@ export function Board() {
       )}
 
       {selected && (
-        <ItemDetailModal
+        <WorkItemModal
           teamId={teamId}
           item={selected}
           allItems={items}
@@ -793,9 +796,14 @@ export function Board() {
             void load();
             void refreshActiveRuns();
           }}
-          onStart={() => void startWithClaude(selected)}
-          onQueue={() => void toggleQueue(selected)}
-          onStop={(id) => void stopRun(id)}
+          onSelectItem={(next) => setSelected(next)}
+          onCreateChild={(type, parentNumber, sprintId) => {
+            setSelected(null);
+            setCreateTarget({ type, parentNumber, sprintId });
+          }}
+          onStart={(it) => void startWithClaude(it)}
+          onQueue={(it) => void toggleQueue(it)}
+          onStop={(runId) => void stopRun(runId)}
         />
       )}
       {confirmDialog}
@@ -866,7 +874,7 @@ function NewWorkItemModal({
   }
 
   return (
-    <Modal className="lg dialog-lg">
+    <Modal className="dialog-lg">
       <div className="row between wrap">
         <h2>New {label}</h2>
         <div className="row tight">
@@ -908,7 +916,7 @@ function NewWorkItemModal({
         </label>
         <label>
           Description
-          <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea rows={5} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
         {itemType === "task" && (
           <label>
@@ -990,286 +998,6 @@ function NewWorkItemModal({
           </button>
         </div>
       </form>
-    </Modal>
-  );
-}
-
-function ItemDetailModal({
-  teamId,
-  item,
-  allItems,
-  sprints,
-  repos,
-  run,
-  onClose,
-  onChanged,
-  onStart,
-  onQueue,
-  onStop,
-}: {
-  teamId: string;
-  item: WorkItem;
-  allItems: WorkItem[];
-  sprints: Sprint[];
-  repos: string[];
-  run?: Run;
-  onClose: () => void;
-  onChanged: () => void;
-  onStart: () => void;
-  onQueue: () => void;
-  onStop: (runId: string) => void;
-}) {
-  const [title, setTitle] = useState(item.title);
-  const [description, setDescription] = useState(item.description ?? "");
-  const [ac, setAc] = useState(item.acceptanceCriteria ?? "");
-  const [status, setStatus] = useState<ItemStatus>(item.status);
-  const [priority, setPriority] = useState<ItemPriority>(item.priority);
-  const [sprintId, setSprintId] = useState(item.sprintId ?? "");
-  const [parentNumber, setParentNumber] = useState(item.parentNumber ? String(item.parentNumber) : "");
-  const [selRepos, setSelRepos] = useState<string[]>(item.repos ?? []);
-  const [noteText, setNoteText] = useState("");
-  const [activity, setActivity] = useState<ActivityEvent[]>([]);
-  const [confirm, confirmDialog] = useConfirm();
-  const [saving, setSaving] = useState(false);
-
-  const isTask = item.type === "task";
-  const parents = allItems.filter((i) =>
-    item.type === "story"
-      ? i.type === "feature" && i.number !== item.number
-      : (i.type === "story" || i.type === "feature") && i.number !== item.number
-  );
-  const isRunning = run && (run.status === "running" || run.status === "starting");
-
-  useEffect(() => {
-    if (!item.activeRunId) {
-      setActivity([]);
-      return;
-    }
-    const es = new EventSource(`/api/runs/${encodeURIComponent(item.activeRunId)}/stream`);
-    es.onmessage = (e) => {
-      try {
-        const ev = JSON.parse(e.data) as ActivityEvent;
-        setActivity((prev) => [...prev.slice(-299), ev]);
-      } catch {
-        // ignore
-      }
-    };
-    return () => es.close();
-  }, [item.activeRunId]);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await api.updateItem(teamId, item.number, {
-        title,
-        description,
-        acceptanceCriteria: isTask ? ac : "",
-        status,
-        priority,
-        sprintId,
-        parentNumber: parentNumber ? Number(parentNumber) : 0,
-        repos: selRepos,
-      });
-      onChanged();
-      onClose();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function submitNote() {
-    if (!noteText.trim()) return;
-    await api.addNote(teamId, item.number, noteText);
-    setNoteText("");
-    onChanged();
-  }
-
-  async function del() {
-    if (!(await confirm(`Delete ${item.type} #${item.number}?`, { danger: true, ok: "Delete" }))) return;
-    await api.deleteItem(teamId, item.number);
-    onChanged();
-    onClose();
-  }
-
-  return (
-    <Modal className="lg dialog-lg">
-      <div className="row between wrap">
-        <h2>
-          #{item.number} {item.title}
-        </h2>
-        <div className="row tight">
-          {isTask &&
-            (isRunning ? (
-              <button className="btn danger sm" onClick={() => onStop(run.runId)}>
-                <i className="fa-solid fa-stop" aria-hidden="true" /> Stop Claude
-              </button>
-            ) : (
-              <>
-                <button className="btn primary sm" onClick={onStart}>
-                  <i className="fa-solid fa-play" aria-hidden="true" /> Start with Claude
-                </button>
-                <button className={`btn sm${item.queuedForAuto ? " on" : ""}`} onClick={onQueue}>
-                  <i className="fa-solid fa-clock" aria-hidden="true" />{" "}
-                  {item.queuedForAuto ? "Queued" : "Queue"}
-                </button>
-              </>
-            ))}
-          <button className="btn ghost sm icon" onClick={onClose} aria-label="Close">
-            <i className="fa-solid fa-xmark" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <form className="modal-form" onSubmit={(e) => void save(e)}>
-        <label>
-          Title
-          <input value={title} onChange={(e) => setTitle(e.target.value)} required />
-        </label>
-        <div className="grid2">
-          <label>
-            Status
-            <select value={status} onChange={(e) => setStatus(e.target.value as ItemStatus)}>
-              <option value="start">Start</option>
-              <option value="in_progress">In Progress</option>
-              <option value="done">Done</option>
-            </select>
-          </label>
-          <label>
-            Priority
-            <select value={priority} onChange={(e) => setPriority(e.target.value as ItemPriority)}>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="critical">Critical</option>
-            </select>
-          </label>
-        </div>
-        <div className="grid2">
-          <label>
-            Parent ({item.type === "story" ? "Feature" : "Story / Feature"})
-            <select value={parentNumber} onChange={(e) => setParentNumber(e.target.value)}>
-              <option value="">None</option>
-              {parents.map((p) => (
-                <option key={p.number} value={p.number}>
-                  #{p.number} [{p.type}] {p.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Sprint
-            <select value={sprintId} onChange={(e) => setSprintId(e.target.value)}>
-              <option value="">Backlog</option>
-              {sprints.map((sp) => (
-                <option key={sp.id} value={sp.id}>
-                  {sp.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label>
-          Description
-          <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        {isTask && (
-          <label>
-            Acceptance Criteria
-            <textarea rows={3} value={ac} onChange={(e) => setAc(e.target.value)} />
-          </label>
-        )}
-        {repos.length > 0 && (
-          <div className="chips">
-            {repos.map((r) => {
-              const on = selRepos.includes(r);
-              return (
-                <button
-                  type="button"
-                  key={r}
-                  className={`chip${on ? " on" : ""}`}
-                  onClick={() => setSelRepos((prev) => (on ? prev.filter((x) => x !== r) : [...prev, r]))}
-                >
-                  {r}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <div className="row between">
-          <button type="button" className="btn ghost danger sm" onClick={() => void del()}>
-            Delete
-          </button>
-          <div className="row tight">
-            <button type="button" className="btn ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn primary" disabled={saving}>
-              Save
-            </button>
-          </div>
-        </div>
-      </form>
-
-      {item.prLinks && item.prLinks.length > 0 && (
-        <div className="stack tight">
-          <h3>Pull Requests</h3>
-          <div className="row wrap tight">
-            {item.prLinks.map((u) => (
-              <a key={u} className="badge ok" href={u} target="_blank" rel="noreferrer">
-                <i className="fa-solid fa-code-pull-request" aria-hidden="true" /> {u}
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {activity.length > 0 && (
-        <div className="stack tight">
-          <h3>Live Claude Activity</h3>
-          <div className="log activity-log">
-            {activity.map((ev) => (
-              <div
-                key={ev.seq}
-                className={`log-entry${ev.kind === "error" ? " err" : ev.kind === "result" ? " ok" : ev.kind === "rate_limit" ? " warn" : ""}`}
-              >
-                <span className="muted">{new Date(ev.timestamp).toLocaleTimeString()}</span> [{ev.kind}] {ev.message}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="stack tight">
-        <h3>Notes</h3>
-        <div className="row">
-          <input
-            className="grow"
-            placeholder="Add a short status note or blocker..."
-            value={noteText}
-            onChange={(e) => setNoteText(e.target.value)}
-          />
-          <button type="button" className="btn sm" onClick={() => void submitNote()}>
-            Add note
-          </button>
-        </div>
-        {item.notes && item.notes.length > 0 ? (
-          <div className="note-list">
-            {item.notes.map((n) => (
-              <div key={n.id} className="note-entry">
-                <div className="row between small muted">
-                  <strong>{n.author}</strong>
-                  <span>{new Date(n.createdAt).toLocaleString()}</span>
-                </div>
-                <p>{n.text}</p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted small">No notes yet.</p>
-        )}
-      </div>
-      {confirmDialog}
     </Modal>
   );
 }

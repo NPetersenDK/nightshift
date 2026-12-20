@@ -491,7 +491,7 @@ function NewTeamModal({
   }
 
   return (
-    <Modal className="wide dialog-md">
+    <Modal className="dialog-md">
       <h2>New Team</h2>
       <form className="modal-form" onSubmit={(e) => void submit(e)}>
         <label>

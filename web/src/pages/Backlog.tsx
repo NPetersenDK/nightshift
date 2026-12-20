@@ -1,27 +1,39 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useApp } from "../auth";
+import { WorkItemModal } from "../components/WorkItemModal";
 import { useConfirm } from "../design/Confirm";
 import { Empty } from "../design/Empty";
 import { Modal } from "../design/Modal";
-import type { ItemType, Sprint, SprintStatus, WorkItem } from "../types";
+import type { ItemType, Run, Sprint, SprintStatus, WorkItem } from "../types";
 
 export function Backlog() {
-  const { activeTeam } = useApp();
+  const { activeTeam, me, refreshActiveRuns } = useApp();
   const teamId = activeTeam?.id ?? "";
   const [items, setItems] = useState<WorkItem[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [sprintOpen, setSprintOpen] = useState(false);
-  const [createTarget, setCreateTarget] = useState<{ type: ItemType; parentNumber: number } | null>(null);
+  const [selected, setSelected] = useState<WorkItem | null>(null);
+  const [createTarget, setCreateTarget] = useState<{
+    type: ItemType;
+    parentNumber: number;
+    sprintId?: string;
+  } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     if (!teamId) return;
     try {
-      const [its, sps] = await Promise.all([api.listItems(teamId), api.listSprints(teamId)]);
+      const [its, sps, rns] = await Promise.all([
+        api.listItems(teamId),
+        api.listSprints(teamId),
+        api.listRuns(teamId),
+      ]);
       setItems(its);
       setSprints(sps);
+      setRuns(rns);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load backlog");
@@ -31,6 +43,12 @@ export function Backlog() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const runsById = useMemo(() => {
+    const m = new Map<string, Run>();
+    for (const r of runs) m.set(r.runId, r);
+    return m;
+  }, [runs]);
 
   const features = useMemo(() => items.filter((i) => i.type === "feature"), [items]);
   const childrenOf = useCallback(
@@ -62,6 +80,48 @@ export function Backlog() {
     await load();
   }
 
+  async function startWithClaude(it: WorkItem) {
+    if (!teamId) return;
+    if (!me.hasClaudeToken || !me.hasGHToken) {
+      setError("Please configure both your Claude OAuth token and GitHub token in Credentials first.");
+      return;
+    }
+    try {
+      await api.startItem(teamId, it.number);
+      await load();
+      await refreshActiveRuns();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to start Claude run");
+    }
+  }
+
+  async function toggleQueue(it: WorkItem) {
+    if (!teamId) return;
+    if (!it.queuedForAuto && (!me.hasClaudeToken || !me.hasGHToken)) {
+      setError("Please configure both your Claude OAuth token and GitHub token in Credentials first.");
+      return;
+    }
+    try {
+      await api.queueItem(teamId, it.number, !it.queuedForAuto);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update queue state");
+    }
+  }
+
+  async function stopRun(runId: string) {
+    if (!(await confirm("Stop this running Claude container?", { danger: true, ok: "Stop run" }))) return;
+    await api.stopRun(runId);
+    await load();
+    await refreshActiveRuns();
+  }
+
+  const openOnRowClick = (e: React.MouseEvent, it: WorkItem) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input, select")) return;
+    setSelected(it);
+  };
+
   if (!activeTeam) {
     return (
       <div className="stack">
@@ -72,12 +132,14 @@ export function Backlog() {
   }
 
   const renderTaskRow = (t: WorkItem) => (
-    <div key={t.number} className="tree-item">
+    <div key={t.number} className="tree-item" onClick={(e) => openOnRowClick(e, t)}>
       <div className="row between wrap">
         <div className="row tight wrap">
-          <span className="badge muted">Task</span>
-          <span className="mono small">#{t.number}</span>
-          <strong>{t.title}</strong>
+          <i className="fa-solid fa-clipboard-check task-icon" aria-hidden="true" />
+          <span className="mono small muted">#{t.number}</span>
+          <button type="button" className="card-title-btn" onClick={() => setSelected(t)}>
+            {t.title}
+          </button>
           <span className={`badge ${t.status === "done" ? "ok" : t.status === "in_progress" ? "info" : "muted"}`}>
             {t.status.replace("_", " ")}
           </span>
@@ -97,13 +159,17 @@ export function Backlog() {
   const renderStoryNode = (st: WorkItem) => {
     const tasks = childrenOf(st.number);
     return (
-      <div key={st.number} className="tree-item">
+      <div key={st.number} className="tree-item" onClick={(e) => openOnRowClick(e, st)}>
         <div className="row between wrap">
           <div className="row tight wrap">
-            <span className="badge info">Story</span>
-            <span className="mono small">#{st.number}</span>
-            <strong>{st.title}</strong>
-            <span className={`badge ${st.status === "done" ? "ok" : "muted"}`}>{st.status.replace("_", " ")}</span>
+            <i className="fa-solid fa-book-open story-icon" aria-hidden="true" />
+            <span className="mono small muted">#{st.number}</span>
+            <button type="button" className="card-title-btn" onClick={() => setSelected(st)}>
+              {st.title}
+            </button>
+            <span className={`badge ${st.status === "done" ? "ok" : st.status === "in_progress" ? "info" : "muted"}`}>
+              {st.status.replace("_", " ")}
+            </span>
             {(st.repos ?? []).map((r) => (
               <span key={r} className="badge accent">
                 {r}
@@ -113,7 +179,7 @@ export function Backlog() {
           <div className="row tight">
             <button
               className="btn sm"
-              onClick={() => setCreateTarget({ type: "task", parentNumber: st.number })}
+              onClick={() => setCreateTarget({ type: "task", parentNumber: st.number, sprintId: st.sprintId })}
             >
               <i className="fa-solid fa-plus" aria-hidden="true" /> Task
             </button>
@@ -144,7 +210,7 @@ export function Backlog() {
         </div>
       </div>
       <p className="muted">
-        Organize work into Features, User Stories, and Tasks. Repositories inherit from Feature to Story to Task.
+        Click any Feature, Story, or Task to view and edit details. Repositories inherit from Feature to Story to Task.
       </p>
       {error && <div className="alert err">{error}</div>}
 
@@ -227,12 +293,14 @@ export function Backlog() {
             {features.map((f) => {
               const kids = childrenOf(f.number);
               return (
-                <div key={f.number} className="tree-item">
+                <div key={f.number} className="tree-item" onClick={(e) => openOnRowClick(e, f)}>
                   <div className="row between wrap">
                     <div className="row tight wrap">
-                      <span className="badge accent">Feature</span>
-                      <span className="mono small">#{f.number}</span>
-                      <strong>{f.title}</strong>
+                      <i className="fa-solid fa-trophy feature-icon" aria-hidden="true" />
+                      <span className="mono small muted">#{f.number}</span>
+                      <button type="button" className="card-title-btn" onClick={() => setSelected(f)}>
+                        {f.title}
+                      </button>
                       {f.keepOpen && <span className="badge warn">keep-open</span>}
                       {(f.repos ?? []).map((r) => (
                         <span key={r} className="badge accent">
@@ -298,6 +366,7 @@ export function Backlog() {
           teamId={teamId}
           type={createTarget.type}
           parentNumber={createTarget.parentNumber}
+          initialSprintId={createTarget.sprintId ?? ""}
           sprints={sprints}
           repos={activeTeam.repos.map((r) => r.alias)}
           onClose={() => setCreateTarget(null)}
@@ -305,6 +374,30 @@ export function Backlog() {
             setCreateTarget(null);
             void load();
           }}
+        />
+      )}
+
+      {selected && (
+        <WorkItemModal
+          teamId={teamId}
+          item={selected}
+          allItems={items}
+          sprints={sprints}
+          repos={activeTeam.repos.map((r) => r.alias)}
+          run={selected.activeRunId ? runsById.get(selected.activeRunId) : undefined}
+          onClose={() => setSelected(null)}
+          onChanged={() => {
+            void load();
+            void refreshActiveRuns();
+          }}
+          onSelectItem={(next) => setSelected(next)}
+          onCreateChild={(type, parentNumber, sprintId) => {
+            setSelected(null);
+            setCreateTarget({ type, parentNumber, sprintId });
+          }}
+          onStart={(it) => void startWithClaude(it)}
+          onQueue={(it) => void toggleQueue(it)}
+          onStop={(runId) => void stopRun(runId)}
         />
       )}
       {confirmDialog}
@@ -333,7 +426,7 @@ function NewSprintModal({
   }
 
   return (
-    <Modal className="wide dialog-md">
+    <Modal className="dialog-md">
       <h2>New Sprint</h2>
       <form className="modal-form" onSubmit={(e) => void submit(e)}>
         <label>
@@ -342,7 +435,7 @@ function NewSprintModal({
         </label>
         <label>
           Goal
-          <textarea rows={2} value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <textarea rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} />
         </label>
         <div className="grid2">
           <label>
@@ -371,6 +464,7 @@ function CreateHierarchyModal({
   teamId,
   type,
   parentNumber,
+  initialSprintId,
   sprints,
   repos,
   onClose,
@@ -379,6 +473,7 @@ function CreateHierarchyModal({
   teamId: string;
   type: ItemType;
   parentNumber: number;
+  initialSprintId: string;
   sprints: Sprint[];
   repos: string[];
   onClose: () => void;
@@ -386,7 +481,7 @@ function CreateHierarchyModal({
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [sprintId, setSprintId] = useState("");
+  const [sprintId, setSprintId] = useState(initialSprintId);
   const [keepOpen, setKeepOpen] = useState(type === "feature");
   const [selRepos, setSelRepos] = useState<string[]>([]);
 
@@ -397,7 +492,7 @@ function CreateHierarchyModal({
       parentNumber,
       title,
       description,
-      sprintId,
+      sprintId: type === "feature" ? "" : sprintId,
       keepOpen: type === "feature" ? keepOpen : false,
       repos: selRepos,
     });
@@ -406,7 +501,7 @@ function CreateHierarchyModal({
 
   const label = type.charAt(0).toUpperCase() + type.slice(1);
   return (
-    <Modal className="wide dialog-md">
+    <Modal className="dialog-md">
       <h2>
         New {label} {parentNumber > 0 ? `(under #${parentNumber})` : ""}
       </h2>
@@ -460,7 +555,7 @@ function CreateHierarchyModal({
             Cancel
           </button>
           <button type="submit" className="btn primary">
-            Create
+            Create {label}
           </button>
         </div>
       </form>

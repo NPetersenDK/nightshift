@@ -235,7 +235,7 @@ function WatchRunModal({ run, onClose }: { run: Run; onClose: () => void }) {
   }, [run.runId]);
 
   return (
-    <Modal className="lg dialog-lg">
+    <Modal className="dialog-lg">
       <div className="row between wrap">
         <h2>
           #{run.itemNumber} {run.itemTitle}
