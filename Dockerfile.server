@@ -8,7 +8,7 @@ ARG APP_VERSION
 ENV APP_VERSION=$APP_VERSION
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27 AS gobuild
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS gobuild
 WORKDIR /src
 ARG VERSION=dev
 ARG TARGETOS
@@ -19,7 +19,7 @@ COPY . .
 COPY --from=webbuild /app/web/dist ./web/dist
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/nightshift ./cmd/nightshift
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=gobuild /out/nightshift /nightshift
 USER 65532:65532
 EXPOSE 8080

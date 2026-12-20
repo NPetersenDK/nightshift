@@ -134,3 +134,13 @@
   min-width: 200px;
   flex: 1;
 }
+.empty-actions {
+  display: flex;
+  justify-content: center;
+}
+.dialog-md {
+  width: min(560px, calc(100vw - 32px));
+}
+.dialog-lg {
+  width: min(820px, calc(100vw - 32px));
+}

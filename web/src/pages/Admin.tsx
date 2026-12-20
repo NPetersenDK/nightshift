@@ -416,11 +416,13 @@ export function Admin() {
                       </td>
                       <td>
                         <div className="row tight">
-                          <span className={`badge ${u.hasClaudeToken ? "ok" : "muted"}`}>
-                            Claude
+                          <span className={`badge ${u.hasClaudeToken ? "ok" : "err"}`}>
+                            <i className={`fa-solid ${u.hasClaudeToken ? "fa-check" : "fa-xmark"}`} aria-hidden="true" />{" "}
+                            {u.hasClaudeToken ? "Claude" : "No Claude"}
                           </span>
-                          <span className={`badge ${u.hasGHToken ? "ok" : "muted"}`}>
-                            GitHub
+                          <span className={`badge ${u.hasGHToken ? "ok" : "err"}`}>
+                            <i className={`fa-solid ${u.hasGHToken ? "fa-check" : "fa-xmark"}`} aria-hidden="true" />{" "}
+                            {u.hasGHToken ? "GitHub" : "No GitHub"}
                           </span>
                         </div>
                       </td>
@@ -489,7 +491,7 @@ function NewTeamModal({
   }
 
   return (
-    <Modal className="wide">
+    <Modal className="wide dialog-md">
       <h2>New Team</h2>
       <form className="modal-form" onSubmit={(e) => void submit(e)}>
         <label>
@@ -502,7 +504,7 @@ function NewTeamModal({
         </label>
         <label>
           Description
-          <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
         {err && <div className="error">{err}</div>}
         <div className="row end">

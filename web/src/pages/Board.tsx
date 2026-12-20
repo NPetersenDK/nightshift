@@ -6,7 +6,9 @@ import { useConfirm } from "../design/Confirm";
 import { Empty } from "../design/Empty";
 import { Modal } from "../design/Modal";
 import { useDragBetween } from "../dnd";
-import type { ActivityEvent, ItemPriority, ItemStatus, Run, Sprint, WorkItem } from "../types";
+import type { ActivityEvent, ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
+
+type BoardView = "flat" | "features" | "stories";
 
 const COLUMNS: { id: ItemStatus; label: string; icon: string }[] = [
   { id: "start", label: "Start", icon: "fa-solid fa-inbox" },
@@ -35,11 +37,11 @@ export function Board() {
   const [sprintFilter, setSprintFilter] = useState<string>("all");
   const [featureFilter, setFeatureFilter] = useState<number | null>(null);
   const [search, setSearch] = useState("");
-  const [groupByStory, setGroupByStory] = useState(false);
+  const [viewMode, setViewMode] = useState<BoardView>("flat");
   const [error, setError] = useState<string | null>(null);
   const [busyItem, setBusyItem] = useState<number | null>(null);
   const [selected, setSelected] = useState<WorkItem | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createTarget, setCreateTarget] = useState<{ type: ItemType; parentNumber: number } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
 
   const teamId = activeTeam?.id ?? "";
@@ -102,6 +104,18 @@ export function Board() {
     [byNum]
   );
 
+  const featureOfTask = useCallback(
+    (it: WorkItem): number => {
+      const p = it.parentNumber ? byNum.get(it.parentNumber) : undefined;
+      if (!p) return 0;
+      if (p.type === "feature") return p.number;
+      const gp = p.parentNumber ? byNum.get(p.parentNumber) : undefined;
+      if (gp?.type === "feature") return gp.number;
+      return 0;
+    },
+    [byNum]
+  );
+
   const visibleTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((it) => {
@@ -111,9 +125,7 @@ export function Board() {
         if (sprintFilter !== "none" && it.sprintId !== sprintFilter) return false;
       }
       if (featureFilter !== null) {
-        const p = it.parentNumber ? byNum.get(it.parentNumber) : undefined;
-        const gp = p?.parentNumber ? byNum.get(p.parentNumber) : undefined;
-        if (it.parentNumber !== featureFilter && gp?.number !== featureFilter) return false;
+        if (featureOfTask(it) !== featureFilter) return false;
       }
       if (q) {
         const hay = `#${it.number} ${it.title} ${it.description ?? ""}`.toLowerCase();
@@ -121,13 +133,17 @@ export function Board() {
       }
       return true;
     });
-  }, [items, sprintFilter, featureFilter, search, byNum]);
+  }, [items, sprintFilter, featureFilter, search, featureOfTask]);
 
   const moveTask = useCallback(
     async (from: { bucket: ItemStatus; item: number }, to: ItemStatus) => {
       if (!teamId) return;
       setItems((prev) =>
-        prev.map((it) => (it.number === from.item ? { ...it, status: to, queuedForAuto: to === "done" ? false : it.queuedForAuto } : it))
+        prev.map((it) =>
+          it.number === from.item
+            ? { ...it, status: to, queuedForAuto: to === "done" ? false : it.queuedForAuto }
+            : it
+        )
       );
       try {
         await api.updateItem(teamId, from.item, { status: to });
@@ -199,7 +215,7 @@ export function Board() {
               : "You are not assigned to any team yet. Ask a Nightshift admin to add you."}
           </Empty>
           {me.role === "admin" && (
-            <div className="row center">
+            <div className="empty-actions">
               <Link className="btn primary" to="/admin">
                 Open Admin
               </Link>
@@ -219,6 +235,19 @@ export function Board() {
       map.set(sid, list);
     }
     return Array.from(map.entries());
+  })();
+
+  const featureLanes = (() => {
+    const list: { feature: WorkItem | null; tasks: WorkItem[] }[] = [];
+    const shownFeatures = featureFilter !== null ? features.filter((f) => f.number === featureFilter) : features;
+    for (const f of shownFeatures) {
+      list.push({ feature: f, tasks: visibleTasks.filter((t) => featureOfTask(t) === f.number) });
+    }
+    const unassigned = visibleTasks.filter((t) => featureOfTask(t) === 0);
+    if (featureFilter === null && unassigned.length > 0) {
+      list.push({ feature: null, tasks: unassigned });
+    }
+    return list;
   })();
 
   const renderCard = (it: WorkItem) => {
@@ -258,11 +287,7 @@ export function Board() {
             )}
           </div>
         </div>
-        <button
-          type="button"
-          className="btn ghost sm"
-          onClick={() => setSelected(it)}
-        >
+        <button type="button" className="btn ghost sm" onClick={() => setSelected(it)}>
           <span className="board-card-title">{it.title}</span>
         </button>
         {parent && (
@@ -356,7 +381,22 @@ export function Board() {
       <div className="row between wrap">
         <h2>{activeTeam.name} Board</h2>
         <div className="toolbar end">
-          <button className="btn primary sm" onClick={() => setCreateOpen(true)}>
+          <button
+            className="btn sm"
+            onClick={() => setCreateTarget({ type: "feature", parentNumber: 0 })}
+          >
+            <i className="fa-solid fa-plus" aria-hidden="true" /> New Feature
+          </button>
+          <button
+            className="btn sm"
+            onClick={() => setCreateTarget({ type: "story", parentNumber: featureFilter ?? 0 })}
+          >
+            <i className="fa-solid fa-plus" aria-hidden="true" /> New Story
+          </button>
+          <button
+            className="btn primary sm"
+            onClick={() => setCreateTarget({ type: "task", parentNumber: featureFilter ?? 0 })}
+          >
             <i className="fa-solid fa-plus" aria-hidden="true" /> New Task
           </button>
         </div>
@@ -395,10 +435,13 @@ export function Board() {
           onChange={(e) => setSearch(e.target.value)}
         />
         <div className="segmented sm">
-          <button className={!groupByStory ? "on" : ""} onClick={() => setGroupByStory(false)}>
+          <button className={viewMode === "flat" ? "on" : ""} onClick={() => setViewMode("flat")}>
             Flat
           </button>
-          <button className={groupByStory ? "on" : ""} onClick={() => setGroupByStory(true)}>
+          <button className={viewMode === "features" ? "on" : ""} onClick={() => setViewMode("features")}>
+            Feature lanes
+          </button>
+          <button className={viewMode === "stories" ? "on" : ""} onClick={() => setViewMode("stories")}>
             Story lanes
           </button>
         </div>
@@ -424,7 +467,45 @@ export function Board() {
         </div>
       )}
 
-      {groupByStory ? (
+      {viewMode === "features" ? (
+        featureLanes.length === 0 ? (
+          <Empty>No features yet. Click New Feature to create one.</Empty>
+        ) : (
+          featureLanes.map(({ feature, tasks }) => (
+            <div key={feature?.number ?? 0} className="swimlane">
+              <div className="swimlane-head">
+                <span className="badge accent">{feature ? "Feature" : "Unassigned"}</span>
+                <h3>{feature ? `#${feature.number} ${feature.title}` : "Tasks without a Feature"}</h3>
+                {feature?.keepOpen && <span className="badge warn">keep-open</span>}
+                {(feature?.repos ?? []).map((r) => (
+                  <span key={r} className="badge accent">
+                    {r}
+                  </span>
+                ))}
+                <span className="badge muted">{tasks.length}</span>
+                <div className="spacer" />
+                {feature && (
+                  <div className="row tight">
+                    <button
+                      className="btn sm"
+                      onClick={() => setCreateTarget({ type: "story", parentNumber: feature.number })}
+                    >
+                      <i className="fa-solid fa-plus" aria-hidden="true" /> Story
+                    </button>
+                    <button
+                      className="btn primary sm"
+                      onClick={() => setCreateTarget({ type: "task", parentNumber: feature.number })}
+                    >
+                      <i className="fa-solid fa-plus" aria-hidden="true" /> Task
+                    </button>
+                  </div>
+                )}
+              </div>
+              {renderGrid(tasks)}
+            </div>
+          ))
+        )
+      ) : viewMode === "stories" ? (
         storiesInBoard.length === 0 ? (
           <Empty>No tasks match the current filters.</Empty>
         ) : (
@@ -433,10 +514,18 @@ export function Board() {
             return (
               <div key={storyNum} className="swimlane">
                 <div className="swimlane-head">
-                  <h3>
-                    {story ? `#${story.number} ${story.title}` : "Unparented tasks"}
-                  </h3>
+                  <span className="badge info">{story ? "Story" : "Direct"}</span>
+                  <h3>{story ? `#${story.number} ${story.title}` : "Unparented tasks"}</h3>
                   <span className="badge muted">{tasks.length}</span>
+                  <div className="spacer" />
+                  {story && (
+                    <button
+                      className="btn primary sm"
+                      onClick={() => setCreateTarget({ type: "task", parentNumber: story.number })}
+                    >
+                      <i className="fa-solid fa-plus" aria-hidden="true" /> Task
+                    </button>
+                  )}
                 </div>
                 {renderGrid(tasks)}
               </div>
@@ -447,15 +536,17 @@ export function Board() {
         renderGrid(visibleTasks)
       )}
 
-      {createOpen && (
-        <NewTaskModal
+      {createTarget && (
+        <NewWorkItemModal
           teamId={teamId}
+          initialType={createTarget.type}
+          initialParentNumber={createTarget.parentNumber}
           items={items}
           sprints={sprints}
           repos={activeTeam.repos.map((r) => r.alias)}
-          onClose={() => setCreateOpen(false)}
+          onClose={() => setCreateTarget(null)}
           onCreated={() => {
-            setCreateOpen(false);
+            setCreateTarget(null);
             void load();
           }}
         />
@@ -484,8 +575,10 @@ export function Board() {
   );
 }
 
-function NewTaskModal({
+function NewWorkItemModal({
   teamId,
+  initialType,
+  initialParentNumber,
   items,
   sprints,
   repos,
@@ -493,23 +586,30 @@ function NewTaskModal({
   onCreated,
 }: {
   teamId: string;
+  initialType: ItemType;
+  initialParentNumber: number;
   items: WorkItem[];
   sprints: Sprint[];
   repos: string[];
   onClose: () => void;
   onCreated: () => void;
 }) {
+  const [itemType, setItemType] = useState<ItemType>(initialType);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [acceptanceCriteria, setAcceptanceCriteria] = useState("");
   const [priority, setPriority] = useState<ItemPriority>("medium");
-  const [parentNumber, setParentNumber] = useState<string>("");
+  const [parentNumber, setParentNumber] = useState<string>(initialParentNumber ? String(initialParentNumber) : "");
   const [sprintId, setSprintId] = useState<string>("");
+  const [keepOpen, setKeepOpen] = useState(initialType === "feature");
   const [selectedRepos, setSelectedRepos] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const parents = items.filter((i) => i.type === "story" || i.type === "feature");
+  const label = itemType.charAt(0).toUpperCase() + itemType.slice(1);
+  const parents = items.filter((i) =>
+    itemType === "story" ? i.type === "feature" : i.type === "story" || i.type === "feature"
+  );
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -517,13 +617,14 @@ function NewTaskModal({
     setErr(null);
     try {
       await api.createItem(teamId, {
-        type: "task",
+        type: itemType,
         title,
         description,
-        acceptanceCriteria,
+        acceptanceCriteria: itemType === "task" ? acceptanceCriteria : "",
         priority,
-        parentNumber: parentNumber ? Number(parentNumber) : 0,
-        sprintId,
+        parentNumber: itemType === "feature" ? 0 : parentNumber ? Number(parentNumber) : 0,
+        sprintId: itemType === "feature" ? "" : sprintId,
+        keepOpen: itemType === "feature" ? keepOpen : false,
         repos: selectedRepos,
       });
       onCreated();
@@ -535,12 +636,40 @@ function NewTaskModal({
   }
 
   return (
-    <Modal className="lg">
-      <div className="row between">
-        <h2>New Task</h2>
-        <button className="btn ghost sm icon" onClick={onClose} aria-label="Close">
-          <i className="fa-solid fa-xmark" aria-hidden="true" />
-        </button>
+    <Modal className="lg dialog-lg">
+      <div className="row between wrap">
+        <h2>New {label}</h2>
+        <div className="row tight">
+          <div className="segmented sm">
+            <button
+              type="button"
+              className={itemType === "feature" ? "on" : ""}
+              onClick={() => {
+                setItemType("feature");
+                setKeepOpen(true);
+              }}
+            >
+              Feature
+            </button>
+            <button
+              type="button"
+              className={itemType === "story" ? "on" : ""}
+              onClick={() => setItemType("story")}
+            >
+              Story
+            </button>
+            <button
+              type="button"
+              className={itemType === "task" ? "on" : ""}
+              onClick={() => setItemType("task")}
+            >
+              Task
+            </button>
+          </div>
+          <button type="button" className="btn ghost sm icon" onClick={onClose} aria-label="Close">
+            <i className="fa-solid fa-xmark" aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <form className="modal-form" onSubmit={(e) => void submit(e)}>
         <label>
@@ -549,48 +678,59 @@ function NewTaskModal({
         </label>
         <label>
           Description
-          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
-        <label>
-          Acceptance Criteria
-          <textarea rows={2} value={acceptanceCriteria} onChange={(e) => setAcceptanceCriteria(e.target.value)} />
-        </label>
-        <div className="grid3">
+        {itemType === "task" && (
           <label>
-            Priority
-            <select value={priority} onChange={(e) => setPriority(e.target.value as ItemPriority)}>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="critical">Critical</option>
-            </select>
+            Acceptance Criteria
+            <textarea rows={3} value={acceptanceCriteria} onChange={(e) => setAcceptanceCriteria(e.target.value)} />
           </label>
-          <label>
-            Parent (Story / Feature)
-            <select value={parentNumber} onChange={(e) => setParentNumber(e.target.value)}>
-              <option value="">None</option>
-              {parents.map((p) => (
-                <option key={p.number} value={p.number}>
-                  #{p.number} [{p.type}] {p.title}
-                </option>
-              ))}
-            </select>
+        )}
+        {itemType === "feature" ? (
+          <label className="checkbox">
+            <input type="checkbox" checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} />
+            Keep open (never auto-close when child stories finish)
           </label>
-          <label>
-            Sprint
-            <select value={sprintId} onChange={(e) => setSprintId(e.target.value)}>
-              <option value="">Backlog</option>
-              {sprints.map((sp) => (
-                <option key={sp.id} value={sp.id}>
-                  {sp.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        ) : (
+          <div className="grid3">
+            <label>
+              Priority
+              <select value={priority} onChange={(e) => setPriority(e.target.value as ItemPriority)}>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </label>
+            <label>
+              Parent ({itemType === "story" ? "Feature" : "Story / Feature"})
+              <select value={parentNumber} onChange={(e) => setParentNumber(e.target.value)}>
+                <option value="">None</option>
+                {parents.map((p) => (
+                  <option key={p.number} value={p.number}>
+                    #{p.number} [{p.type}] {p.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Sprint
+              <select value={sprintId} onChange={(e) => setSprintId(e.target.value)}>
+                <option value="">Backlog</option>
+                {sprints.map((sp) => (
+                  <option key={sp.id} value={sp.id}>
+                    {sp.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         {repos.length > 0 && (
           <div className="stack tight">
-            <span className="muted small">Repositories (leave empty to inherit from Story/Feature)</span>
+            <span className="muted small">
+              Repositories {itemType === "feature" ? "" : "(leave empty to inherit from parent)"}
+            </span>
             <div className="chips">
               {repos.map((r) => {
                 const on = selectedRepos.includes(r);
@@ -616,7 +756,7 @@ function NewTaskModal({
             Cancel
           </button>
           <button type="submit" className="btn primary" disabled={saving}>
-            {saving ? "Creating..." : "Create Task"}
+            {saving ? "Creating..." : `Create ${label}`}
           </button>
         </div>
       </form>
@@ -718,7 +858,7 @@ function TaskDetailModal({
   }
 
   return (
-    <Modal className="lg">
+    <Modal className="lg dialog-lg">
       <div className="row between wrap">
         <h2>
           #{item.number} {item.title}
@@ -795,11 +935,11 @@ function TaskDetailModal({
         </div>
         <label>
           Description
-          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
         <label>
           Acceptance Criteria
-          <textarea rows={2} value={ac} onChange={(e) => setAc(e.target.value)} />
+          <textarea rows={3} value={ac} onChange={(e) => setAc(e.target.value)} />
         </label>
         {repos.length > 0 && (
           <div className="chips">

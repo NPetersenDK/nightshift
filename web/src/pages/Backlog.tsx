@@ -333,7 +333,7 @@ function NewSprintModal({
   }
 
   return (
-    <Modal className="wide">
+    <Modal className="wide dialog-md">
       <h2>New Sprint</h2>
       <form className="modal-form" onSubmit={(e) => void submit(e)}>
         <label>
@@ -404,10 +404,11 @@ function CreateHierarchyModal({
     onCreated();
   }
 
+  const label = type.charAt(0).toUpperCase() + type.slice(1);
   return (
-    <Modal className="wide">
+    <Modal className="wide dialog-md">
       <h2>
-        New {type} {parentNumber > 0 ? `(under #${parentNumber})` : ""}
+        New {label} {parentNumber > 0 ? `(under #${parentNumber})` : ""}
       </h2>
       <form className="modal-form" onSubmit={(e) => void submit(e)}>
         <label>
@@ -416,7 +417,7 @@ function CreateHierarchyModal({
         </label>
         <label>
           Description
-          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
         {type !== "feature" && sprints.length > 0 && (
           <label>
