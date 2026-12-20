@@ -54,6 +54,13 @@ const (
 	RunStopped        = "stopped"
 )
 
+// AI agent providers.
+const (
+	AgentClaude      = "claude"
+	AgentCopilot     = "copilot"
+	AgentAntigravity = "antigravity"
+)
+
 // Run triggers.
 const (
 	TriggerManual    = "manual"
@@ -96,9 +103,13 @@ type User struct {
 	Email             string         `json:"email"`
 	PreferredUsername string         `json:"preferredUsername"`
 	Role              string         `json:"role"`
-	ClaudeTokenEnc    string         `json:"-"`
-	GHTokenEnc        string         `json:"-"`
-	GitName           string         `json:"gitName"`
+	ClaudeTokenEnc      string         `json:"-"`
+	GHTokenEnc          string         `json:"-"`
+	CopilotTokenEnc     string         `json:"-"`
+	AntigravityTokenEnc string         `json:"-"`
+	DefaultAgent        string         `json:"defaultAgent,omitempty"`
+	DefaultModel        string         `json:"defaultModel,omitempty"`
+	GitName             string         `json:"gitName"`
 	GitEmail          string         `json:"gitEmail"`
 	SessionLimit      float64        `json:"sessionLimit"`
 	WeekLimit         float64        `json:"weekLimit"`
@@ -112,6 +123,28 @@ func (u *User) HasClaudeToken() bool { return u != nil && u.ClaudeTokenEnc != ""
 
 // HasGHToken reports whether the user has stored a GitHub token.
 func (u *User) HasGHToken() bool { return u != nil && u.GHTokenEnc != "" }
+
+// HasCopilotToken reports whether the user has a dedicated Copilot token.
+func (u *User) HasCopilotToken() bool { return u != nil && u.CopilotTokenEnc != "" }
+
+// CanUseCopilot reports whether the user has a Copilot token or a GitHub token fallback.
+func (u *User) CanUseCopilot() bool { return u.HasCopilotToken() || u.HasGHToken() }
+
+// HasAntigravityToken reports whether the user has stored an Antigravity CLI token/key.
+func (u *User) HasAntigravityToken() bool { return u != nil && u.AntigravityTokenEnc != "" }
+
+// PreferredAgent returns the user's configured default agent, falling back to claude.
+func (u *User) PreferredAgent() string {
+	if u == nil {
+		return AgentClaude
+	}
+	switch u.DefaultAgent {
+	case AgentCopilot, AgentAntigravity, AgentClaude:
+		return u.DefaultAgent
+	default:
+		return AgentClaude
+	}
+}
 
 // TeamRepo configures one git repository available to a team.
 type TeamRepo struct {
@@ -133,10 +166,14 @@ type Team struct {
 	WebhookFormat string            `json:"webhookFormat,omitempty"`
 	DefaultModel  string            `json:"defaultModel,omitempty"`
 	Models        map[string]string `json:"models,omitempty"`
+	AIDisabled    bool              `json:"aiDisabled,omitempty"`
 	NextItemSeq   int64             `json:"nextItemSeq"`
 	CreatedAt     time.Time         `json:"createdAt"`
 	UpdatedAt     time.Time         `json:"updatedAt"`
 }
+
+// AIEnabled reports whether AI agent runs are enabled for this team.
+func (t *Team) AIEnabled() bool { return t != nil && !t.AIDisabled }
 
 // FindRepo looks up a repo alias in the team.
 func (t *Team) FindRepo(alias string) (TeamRepo, bool) {
@@ -181,6 +218,15 @@ type WorkItemNote struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// WorkItemHistoryEntry records one change or lifecycle event on a work item.
+type WorkItemHistoryEntry struct {
+	ID        string    `json:"id"`
+	Actor     string    `json:"actor"`
+	Action    string    `json:"action"`
+	Detail    string    `json:"detail"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // WorkItem represents a Feature, User Story, or Task on a team's board.
 type WorkItem struct {
 	TeamID             string         `json:"teamId"`
@@ -205,8 +251,9 @@ type WorkItem struct {
 	ActiveRunID        string         `json:"activeRunId,omitempty"`
 	Branch             string         `json:"branch,omitempty"`
 	PRLinks            []string       `json:"prLinks,omitempty"`
-	Notes              []WorkItemNote `json:"notes,omitempty"`
-	CreatedBySub       string         `json:"createdBySub,omitempty"`
+	Notes              []WorkItemNote         `json:"notes,omitempty"`
+	History            []WorkItemHistoryEntry `json:"history,omitempty"`
+	CreatedBySub       string                 `json:"createdBySub,omitempty"`
 	CreatedAt          time.Time      `json:"createdAt"`
 	UpdatedAt          time.Time      `json:"updatedAt"`
 }
@@ -220,6 +267,8 @@ type Run struct {
 	UserSub     string     `json:"userSub"`
 	UserName    string     `json:"userName"`
 	Trigger     string     `json:"trigger"`
+	Agent       string     `json:"agent,omitempty"`
+	Model       string     `json:"model,omitempty"`
 	Status      string     `json:"status"`
 	RuntimeRef  string     `json:"runtimeRef,omitempty"`
 	Branch      string     `json:"branch,omitempty"`

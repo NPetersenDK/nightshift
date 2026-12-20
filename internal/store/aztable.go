@@ -161,9 +161,13 @@ type userEntity struct {
 	Email             string  `json:"Email"`
 	PreferredUsername string  `json:"PreferredUsername"`
 	Role              string  `json:"Role"`
-	ClaudeTokenEnc    string  `json:"ClaudeTokenEnc"`
-	GHTokenEnc        string  `json:"GHTokenEnc"`
-	GitName           string  `json:"GitName"`
+	ClaudeTokenEnc      string  `json:"ClaudeTokenEnc"`
+	GHTokenEnc          string  `json:"GHTokenEnc"`
+	CopilotTokenEnc     string  `json:"CopilotTokenEnc"`
+	AntigravityTokenEnc string  `json:"AntigravityTokenEnc"`
+	DefaultAgent        string  `json:"DefaultAgent"`
+	DefaultModel        string  `json:"DefaultModel"`
+	GitName             string  `json:"GitName"`
 	GitEmail          string  `json:"GitEmail"`
 	SessionLimit      float64 `json:"SessionLimit"`
 	WeekLimit         float64 `json:"WeekLimit"`
@@ -179,9 +183,13 @@ func (e userEntity) toModel() *User {
 		Email:             e.Email,
 		PreferredUsername: e.PreferredUsername,
 		Role:              e.Role,
-		ClaudeTokenEnc:    e.ClaudeTokenEnc,
-		GHTokenEnc:        e.GHTokenEnc,
-		GitName:           e.GitName,
+		ClaudeTokenEnc:      e.ClaudeTokenEnc,
+		GHTokenEnc:          e.GHTokenEnc,
+		CopilotTokenEnc:     e.CopilotTokenEnc,
+		AntigravityTokenEnc: e.AntigravityTokenEnc,
+		DefaultAgent:        e.DefaultAgent,
+		DefaultModel:        e.DefaultModel,
+		GitName:             e.GitName,
 		GitEmail:          e.GitEmail,
 		SessionLimit:      e.SessionLimit,
 		WeekLimit:         e.WeekLimit,
@@ -228,9 +236,13 @@ func (s *AzureTableStore) UpsertUser(ctx context.Context, u *User) error {
 		Email:             u.Email,
 		PreferredUsername: u.PreferredUsername,
 		Role:              u.Role,
-		ClaudeTokenEnc:    u.ClaudeTokenEnc,
-		GHTokenEnc:        u.GHTokenEnc,
-		GitName:           u.GitName,
+		ClaudeTokenEnc:      u.ClaudeTokenEnc,
+		GHTokenEnc:          u.GHTokenEnc,
+		CopilotTokenEnc:     u.CopilotTokenEnc,
+		AntigravityTokenEnc: u.AntigravityTokenEnc,
+		DefaultAgent:        u.DefaultAgent,
+		DefaultModel:        u.DefaultModel,
+		GitName:             u.GitName,
 		GitEmail:          u.GitEmail,
 		SessionLimit:      u.SessionLimit,
 		WeekLimit:         u.WeekLimit,
@@ -325,6 +337,7 @@ type teamEntity struct {
 	WebhookFormat  string `json:"WebhookFormat"`
 	DefaultModel   string `json:"DefaultModel"`
 	ModelsJSON     string `json:"ModelsJSON"`
+	AIDisabled     bool   `json:"AIDisabled"`
 	NextItemSeq    int64  `json:"NextItemSeq"`
 	CreatedAt      string `json:"CreatedAt"`
 	UpdatedAt      string `json:"UpdatedAt"`
@@ -341,6 +354,7 @@ func (e teamEntity) toModel() *Team {
 		WebhookFormat: e.WebhookFormat,
 		DefaultModel:  e.DefaultModel,
 		Models:        unmarshalJSON[map[string]string](e.ModelsJSON),
+		AIDisabled:    e.AIDisabled,
 		NextItemSeq:   e.NextItemSeq,
 	}
 	if t.Repos == nil {
@@ -362,6 +376,7 @@ func teamToEntity(t *Team) teamEntity {
 		WebhookFormat:  t.WebhookFormat,
 		DefaultModel:   t.DefaultModel,
 		ModelsJSON:     mustJSON(t.Models),
+		AIDisabled:     t.AIDisabled,
 		NextItemSeq:    t.NextItemSeq,
 		CreatedAt:      t.CreatedAt.UTC().Format(time.RFC3339Nano),
 		UpdatedAt:      t.UpdatedAt.UTC().Format(time.RFC3339Nano),
@@ -760,6 +775,7 @@ type itemEntity struct {
 	Branch             string `json:"Branch"`
 	PRLinksJSON        string `json:"PRLinksJSON"`
 	NotesJSON          string `json:"NotesJSON"`
+	HistoryJSON        string `json:"HistoryJSON"`
 	CreatedBySub       string `json:"CreatedBySub"`
 	CreatedAt          string `json:"CreatedAt"`
 	UpdatedAt          string `json:"UpdatedAt"`
@@ -789,6 +805,7 @@ func (e itemEntity) toModel() *WorkItem {
 		Branch:             e.Branch,
 		PRLinks:            unmarshalJSON[[]string](e.PRLinksJSON),
 		Notes:              unmarshalJSON[[]WorkItemNote](e.NotesJSON),
+		History:            unmarshalJSON[[]WorkItemHistoryEntry](e.HistoryJSON),
 		CreatedBySub:       e.CreatedBySub,
 	}
 	if e.QueuedAt != "" {
@@ -830,6 +847,7 @@ func itemToEntity(it *WorkItem) itemEntity {
 		Branch:             it.Branch,
 		PRLinksJSON:        mustJSON(it.PRLinks),
 		NotesJSON:          mustJSON(it.Notes),
+		HistoryJSON:        mustJSON(it.History),
 		CreatedBySub:       it.CreatedBySub,
 		CreatedAt:          it.CreatedAt.UTC().Format(time.RFC3339Nano),
 		UpdatedAt:          it.UpdatedAt.UTC().Format(time.RFC3339Nano),
@@ -903,6 +921,8 @@ type runEntity struct {
 	UserSub     string `json:"UserSub"`
 	UserName    string `json:"UserName"`
 	Trigger     string `json:"Trigger"`
+	Agent       string `json:"Agent"`
+	Model       string `json:"Model"`
 	Status      string `json:"Status"`
 	RuntimeRef  string `json:"RuntimeRef"`
 	Branch      string `json:"Branch"`
@@ -925,6 +945,8 @@ func (e runEntity) toModel() *Run {
 		UserSub:     e.UserSub,
 		UserName:    e.UserName,
 		Trigger:     e.Trigger,
+		Agent:       e.Agent,
+		Model:       e.Model,
 		Status:      e.Status,
 		RuntimeRef:  e.RuntimeRef,
 		Branch:      e.Branch,
@@ -960,6 +982,8 @@ func (s *AzureTableStore) SaveRun(ctx context.Context, run *Run) error {
 		UserSub:     run.UserSub,
 		UserName:    run.UserName,
 		Trigger:     run.Trigger,
+		Agent:       run.Agent,
+		Model:       run.Model,
 		Status:      run.Status,
 		RuntimeRef:  run.RuntimeRef,
 		Branch:      run.Branch,

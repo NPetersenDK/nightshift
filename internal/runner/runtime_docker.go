@@ -42,6 +42,9 @@ func (d *DockerRuntime) StartAgent(ctx context.Context, spec StartAgentSpec) (st
 		"--add-host=host.docker.internal:host-gateway",
 		"-e", "CLAUDE_CODE_OAUTH_TOKEN",
 		"-e", "GH_TOKEN",
+		"-e", "COPILOT_GITHUB_TOKEN",
+		"-e", "GEMINI_API_KEY",
+		"-e", "NIGHTSHIFT_AGENT=" + spec.Agent,
 		"-e", "NIGHTSHIFT_RUN_TOKEN",
 		"-e", "NIGHTSHIFT_RUN_ID=" + spec.RunID,
 		"-e", "NIGHTSHIFT_INTERNAL_URL=" + spec.InternalURL,
@@ -68,6 +71,8 @@ func (d *DockerRuntime) StartAgent(ctx context.Context, spec StartAgentSpec) (st
 	cmd.Env = append(os.Environ(),
 		"CLAUDE_CODE_OAUTH_TOKEN="+spec.ClaudeToken,
 		"GH_TOKEN="+spec.GHToken,
+		"COPILOT_GITHUB_TOKEN="+spec.CopilotToken,
+		"GEMINI_API_KEY="+spec.AntigravityToken,
 		"NIGHTSHIFT_RUN_TOKEN="+spec.RunToken,
 	)
 	stdout, err := cmd.StdoutPipe()

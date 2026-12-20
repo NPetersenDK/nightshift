@@ -38,6 +38,7 @@ type teamReq struct {
 	WebhookFormat string            `json:"webhookFormat"`
 	DefaultModel  string            `json:"defaultModel"`
 	Models        map[string]string `json:"models"`
+	AIDisabled    *bool             `json:"aiDisabled"`
 }
 
 func (s *Server) handleCreateTeam(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +73,7 @@ func (s *Server) handleCreateTeam(w http.ResponseWriter, r *http.Request) {
 		WebhookFormat: strings.TrimSpace(req.WebhookFormat),
 		DefaultModel:  strings.TrimSpace(req.DefaultModel),
 		Models:        req.Models,
+		AIDisabled:    req.AIDisabled != nil && *req.AIDisabled,
 		CreatedAt:     time.Now().UTC(),
 	}
 	if err := s.Store.CreateTeam(r.Context(), t); err != nil {
@@ -119,6 +121,9 @@ func (s *Server) handleUpdateTeam(w http.ResponseWriter, r *http.Request) {
 	t.DefaultModel = strings.TrimSpace(req.DefaultModel)
 	if req.Models != nil {
 		t.Models = req.Models
+	}
+	if req.AIDisabled != nil {
+		t.AIDisabled = *req.AIDisabled
 	}
 	if err := s.Store.UpdateTeam(r.Context(), t); err != nil {
 		handleStoreErr(w, err)
@@ -262,15 +267,17 @@ func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	teams, _ := s.Store.ListTeams(r.Context())
 	type userView struct {
-		Subject           string    `json:"subject"`
-		Name              string    `json:"name"`
-		Email             string    `json:"email"`
-		PreferredUsername string    `json:"preferredUsername"`
-		Role              string    `json:"role"`
-		HasClaudeToken    bool      `json:"hasClaudeToken"`
-		HasGHToken        bool      `json:"hasGHToken"`
-		TeamIDs           []string  `json:"teamIds"`
-		LastSeenAt        time.Time `json:"lastSeenAt"`
+		Subject             string    `json:"subject"`
+		Name                string    `json:"name"`
+		Email               string    `json:"email"`
+		PreferredUsername   string    `json:"preferredUsername"`
+		Role                string    `json:"role"`
+		HasClaudeToken      bool      `json:"hasClaudeToken"`
+		HasGHToken          bool      `json:"hasGHToken"`
+		HasCopilotToken     bool      `json:"hasCopilotToken"`
+		HasAntigravityToken bool      `json:"hasAntigravityToken"`
+		TeamIDs             []string  `json:"teamIds"`
+		LastSeenAt          time.Time `json:"lastSeenAt"`
 	}
 	out := make([]userView, 0, len(users))
 	for _, u := range users {
@@ -284,15 +291,17 @@ func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 			tIDs = []string{}
 		}
 		out = append(out, userView{
-			Subject:           u.Subject,
-			Name:              u.Name,
-			Email:             u.Email,
-			PreferredUsername: u.PreferredUsername,
-			Role:              u.Role,
-			HasClaudeToken:    u.HasClaudeToken(),
-			HasGHToken:        u.HasGHToken(),
-			TeamIDs:           tIDs,
-			LastSeenAt:        u.LastSeenAt,
+			Subject:             u.Subject,
+			Name:                u.Name,
+			Email:               u.Email,
+			PreferredUsername:   u.PreferredUsername,
+			Role:                u.Role,
+			HasClaudeToken:      u.HasClaudeToken(),
+			HasGHToken:          u.HasGHToken(),
+			HasCopilotToken:     u.HasCopilotToken(),
+			HasAntigravityToken: u.HasAntigravityToken(),
+			TeamIDs:             tIDs,
+			LastSeenAt:          u.LastSeenAt,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

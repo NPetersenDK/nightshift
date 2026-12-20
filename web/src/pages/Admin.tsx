@@ -22,7 +22,7 @@ export function Admin() {
   const [repoBase, setRepoBase] = useState("main");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookFormat, setWebhookFormat] = useState("json");
-  const [defaultModel, setDefaultModel] = useState("sonnet");
+  const [aiEnabled, setAiEnabled] = useState(true);
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
@@ -56,7 +56,7 @@ export function Admin() {
       void loadMembers(selectedTeam.id);
       setWebhookUrl(selectedTeam.webhookUrl ?? "");
       setWebhookFormat(selectedTeam.webhookFormat || "json");
-      setDefaultModel(selectedTeam.defaultModel || "sonnet");
+      setAiEnabled(!selectedTeam.aiDisabled);
     }
   }, [selectedTeam, loadMembers]);
 
@@ -119,7 +119,7 @@ export function Admin() {
       ...selectedTeam,
       webhookUrl,
       webhookFormat,
-      defaultModel,
+      aiDisabled: !aiEnabled,
     });
     await load();
     await refreshMe();
@@ -199,12 +199,16 @@ export function Admin() {
                     Delete Team
                   </button>
                 </div>
-                <div className="grid2">
-                  <label>
-                    Default Claude model
-                    <input value={defaultModel} onChange={(e) => setDefaultModel(e.target.value)} />
+                <div className="row between wrap">
+                  <label className="switch">
+                    <input
+                      type="checkbox"
+                      checked={aiEnabled}
+                      onChange={(e) => setAiEnabled(e.target.checked)}
+                    />
+                    <span>Enable AI agents for this team</span>
                   </label>
-                  <label>
+                  <label className="w-short-lg">
                     Webhook format
                     <select value={webhookFormat} onChange={(e) => setWebhookFormat(e.target.value)}>
                       <option value="json">JSON / Slack</option>
@@ -257,7 +261,7 @@ export function Admin() {
                       <option value="lead">Lead</option>
                     </select>
                   </label>
-                  <button type="submit" className="btn primary sm">
+                  <button type="submit" className="btn primary nowrap">
                     Add
                   </button>
                 </form>
@@ -341,7 +345,7 @@ export function Admin() {
                       onChange={(e) => setRepoBase(e.target.value)}
                     />
                   </label>
-                  <button type="submit" className="btn primary sm">
+                  <button type="submit" className="btn primary nowrap">
                     Add Repo
                   </button>
                 </form>
@@ -415,7 +419,7 @@ export function Admin() {
                         </span>
                       </td>
                       <td>
-                        <div className="row tight">
+                        <div className="row wrap tight">
                           <span className={`badge ${u.hasClaudeToken ? "ok" : "err"}`}>
                             <i className={`fa-solid ${u.hasClaudeToken ? "fa-check" : "fa-xmark"}`} aria-hidden="true" />{" "}
                             {u.hasClaudeToken ? "Claude" : "No Claude"}
@@ -423,6 +427,14 @@ export function Admin() {
                           <span className={`badge ${u.hasGHToken ? "ok" : "err"}`}>
                             <i className={`fa-solid ${u.hasGHToken ? "fa-check" : "fa-xmark"}`} aria-hidden="true" />{" "}
                             {u.hasGHToken ? "GitHub" : "No GitHub"}
+                          </span>
+                          <span className={`badge ${u.hasCopilotToken || u.hasGHToken ? "ok" : "err"}`}>
+                            <i className={`fa-solid ${u.hasCopilotToken || u.hasGHToken ? "fa-check" : "fa-xmark"}`} aria-hidden="true" />{" "}
+                            {u.hasCopilotToken || u.hasGHToken ? "Copilot" : "No Copilot"}
+                          </span>
+                          <span className={`badge ${u.hasAntigravityToken ? "ok" : "err"}`}>
+                            <i className={`fa-solid ${u.hasAntigravityToken ? "fa-check" : "fa-xmark"}`} aria-hidden="true" />{" "}
+                            {u.hasAntigravityToken ? "Antigravity" : "No Antigravity"}
                           </span>
                         </div>
                       </td>

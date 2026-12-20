@@ -108,11 +108,19 @@ func (m *Manager) CountActiveRunsByUser(ctx context.Context, userSub string, aut
 	return n, nil
 }
 
-// StartTask starts a new containerized Claude run on a work item using userSub's encrypted credentials.
+// StartTask starts a new containerized agent run on a work item using userSub's default agent and model.
 func (m *Manager) StartTask(ctx context.Context, teamID string, itemNum int64, userSub, trigger string) (*store.Run, error) {
+	return m.StartTaskWithOptions(ctx, teamID, itemNum, userSub, trigger, StartOptions{})
+}
+
+// StartTaskWithOptions starts a new containerized agent run with optional agent/model overrides.
+func (m *Manager) StartTaskWithOptions(ctx context.Context, teamID string, itemNum int64, userSub, trigger string, opt StartOptions) (*store.Run, error) {
 	team, err := m.store.GetTeam(ctx, teamID)
 	if err != nil {
 		return nil, err
+	}
+	if team.AIDisabled {
+		return nil, errors.New("AI agents are disabled for this team")
 	}
 	item, err := m.store.GetWorkItem(ctx, teamID, itemNum)
 	if err != nil {
@@ -125,11 +133,55 @@ func (m *Manager) StartTask(ctx context.Context, teamID string, itemNum int64, u
 	if err != nil {
 		return nil, err
 	}
-	if !user.HasClaudeToken() {
-		return nil, errors.New("Claude OAuth token is not configured in Credentials")
+	agent := strings.ToLower(strings.TrimSpace(opt.Agent))
+	if agent == "" {
+		agent = user.PreferredAgent()
 	}
+	switch agent {
+	case store.AgentClaude, store.AgentCopilot, store.AgentAntigravity:
+	default:
+		return nil, fmt.Errorf("unsupported agent %q", agent)
+	}
+	model := strings.TrimSpace(opt.Model)
+	if model == "" {
+		model = strings.TrimSpace(user.DefaultModel)
+	}
+
 	if !user.HasGHToken() {
 		return nil, errors.New("GitHub token is not configured in Credentials")
+	}
+	ghToken, err := m.cipher.Open(user.GHTokenEnc)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt GitHub token: %w", err)
+	}
+
+	var claudeToken, copilotToken, antigravityToken string
+	switch agent {
+	case store.AgentClaude:
+		if !user.HasClaudeToken() {
+			return nil, errors.New("Claude OAuth token is not configured in Credentials")
+		}
+		claudeToken, err = m.cipher.Open(user.ClaudeTokenEnc)
+		if err != nil {
+			return nil, fmt.Errorf("decrypt Claude token: %w", err)
+		}
+	case store.AgentCopilot:
+		if user.HasCopilotToken() {
+			copilotToken, err = m.cipher.Open(user.CopilotTokenEnc)
+			if err != nil {
+				return nil, fmt.Errorf("decrypt Copilot token: %w", err)
+			}
+		} else {
+			copilotToken = ghToken
+		}
+	case store.AgentAntigravity:
+		if !user.HasAntigravityToken() {
+			return nil, errors.New("Antigravity CLI token is not configured in Credentials")
+		}
+		antigravityToken, err = m.cipher.Open(user.AntigravityTokenEnc)
+		if err != nil {
+			return nil, fmt.Errorf("decrypt Antigravity token: %w", err)
+		}
 	}
 
 	activeCount, err := m.CountActiveRunsByUser(ctx, userSub, false)
@@ -142,15 +194,6 @@ func (m *Manager) StartTask(ctx context.Context, teamID string, itemNum int64, u
 	}
 	if activeCount >= maxRuns {
 		return nil, fmt.Errorf("concurrent run limit reached (%d/%d)", activeCount, maxRuns)
-	}
-
-	claudeToken, err := m.cipher.Open(user.ClaudeTokenEnc)
-	if err != nil {
-		return nil, fmt.Errorf("decrypt Claude token: %w", err)
-	}
-	ghToken, err := m.cipher.Open(user.GHTokenEnc)
-	if err != nil {
-		return nil, fmt.Errorf("decrypt GitHub token: %w", err)
 	}
 
 	// Resolve parent chain for repo inheritance and prompt context.
@@ -226,6 +269,8 @@ func (m *Manager) StartTask(ctx context.Context, teamID string, itemNum int64, u
 		UserSub:    user.Subject,
 		UserName:   user.Name,
 		Trigger:    trigger,
+		Agent:      agent,
+		Model:      model,
 		Status:     store.RunStarting,
 		Branch:     branch,
 		Repos:      aliases,
@@ -240,6 +285,11 @@ func (m *Manager) StartTask(ctx context.Context, teamID string, itemNum int64, u
 	item.ActiveRunID = runID
 	item.Branch = branch
 	item.QueuedForAuto = false
+	detail := fmt.Sprintf("Started %s run on branch %s", agent, branch)
+	if model != "" {
+		detail = fmt.Sprintf("Started %s (%s) run on branch %s", agent, model, branch)
+	}
+	store.AppendHistory(item, user.Name, "run_started", detail)
 	_ = m.store.UpdateWorkItem(ctx, item)
 
 	boot := &BootstrapPayload{
@@ -247,16 +297,17 @@ func (m *Manager) StartTask(ctx context.Context, teamID string, itemNum int64, u
 		TeamID:        teamID,
 		ItemNumber:    item.Number,
 		Branch:        branch,
+		Agent:         agent,
 		Repos:         repos,
 		Prompt:        prompt,
-		Model:         team.DefaultModel,
+		Model:         model,
 		Models:        team.Models,
 		AllowAllTools: m.cfg.DockerAllowAllTools,
 		SessionID:     sessionID,
 		Resume:        false,
 		HasPVC:        m.cfg.Runtime == "docker" || m.cfg.K8sClaudeHomePVC != "",
 	}
-	m.launchAsync(run, boot, user, claudeToken, ghToken)
+	m.launchAsync(run, boot, user, claudeToken, ghToken, copilotToken, antigravityToken)
 	return run, nil
 }
 
@@ -313,25 +364,36 @@ func (m *Manager) ResumeRun(ctx context.Context, prev *store.Run) (*store.Run, e
 	item.Status = store.StatusInProgress
 	_ = m.store.UpdateWorkItem(ctx, item)
 
+	agent := prev.Agent
+	if agent == "" {
+		agent = store.AgentClaude
+	}
 	boot := &BootstrapPayload{
 		RunID:         prev.RunID,
 		TeamID:        prev.TeamID,
 		ItemNumber:    prev.ItemNumber,
 		Branch:        prev.Branch,
+		Agent:         agent,
 		Repos:         repos,
 		Prompt:        prompt,
-		Model:         team.DefaultModel,
+		Model:         prev.Model,
 		Models:        team.Models,
 		AllowAllTools: m.cfg.DockerAllowAllTools,
 		SessionID:     prev.SessionID,
 		Resume:        true,
 		HasPVC:        m.cfg.Runtime == "docker" || m.cfg.K8sClaudeHomePVC != "",
 	}
-	m.launchAsync(prev, boot, user, claudeToken, ghToken)
+	m.launchAsync(prev, boot, user, claudeToken, ghToken, "", "")
 	return prev, nil
 }
 
-func (m *Manager) launchAsync(run *store.Run, boot *BootstrapPayload, user *store.User, claudeToken, ghToken string) {
+// StartOptions allows callers to override the user's default agent and model for a single run.
+type StartOptions struct {
+	Agent string
+	Model string
+}
+
+func (m *Manager) launchAsync(run *store.Run, boot *BootstrapPayload, user *store.User, claudeToken, ghToken, copilotToken, antigravityToken string) {
 	m.setBootstrap(run.RunID, boot)
 	m.hub.Publish(run.RunID, ActivityEvent{Kind: "status", Message: fmt.Sprintf("Starting container for #%d on branch %s", run.ItemNumber, run.Branch)})
 	m.hub.PublishTeam(TeamEvent{Type: "run_updated", TeamID: run.TeamID, ItemNumber: run.ItemNumber, RunID: run.RunID})
@@ -362,15 +424,18 @@ func (m *Manager) launchAsync(run *store.Run, boot *BootstrapPayload, user *stor
 		}
 
 		ref, logs, waitFn, err := m.runtime.StartAgent(ctx, StartAgentSpec{
-			RunID:       run.RunID,
-			UserSub:     user.Subject,
-			ClaudeToken: claudeToken,
-			GHToken:     ghToken,
-			RunToken:    runTok,
-			InternalURL: m.cfg.InternalURL,
-			GitName:     gitName,
-			GitEmail:    gitEmail,
-			Timeout:     timeout,
+			RunID:            run.RunID,
+			UserSub:          user.Subject,
+			Agent:            boot.Agent,
+			ClaudeToken:      claudeToken,
+			GHToken:          ghToken,
+			CopilotToken:     copilotToken,
+			AntigravityToken: antigravityToken,
+			RunToken:         runTok,
+			InternalURL:      m.cfg.InternalURL,
+			GitName:          gitName,
+			GitEmail:         gitEmail,
+			Timeout:          timeout,
 		})
 		if err != nil {
 			slog.Error("start agent container failed", "runId", run.RunID, "err", err)
@@ -474,6 +539,8 @@ func (m *Manager) finishRun(run *store.Run, status, summary string, resumeAfter 
 		if status == store.RunFailed || status == store.RunNeedsAttention {
 			store.AppendNote(item, "Nightshift", fmt.Sprintf("Run %s: %s", status, summary))
 		}
+		action := "run_" + status
+		store.AppendHistory(item, "Nightshift", action, fmt.Sprintf("[%s] %s", run.Agent, summary))
 		_ = m.store.UpdateWorkItem(context.Background(), item)
 	}
 	kind := "status"
@@ -504,6 +571,7 @@ func (m *Manager) StopRun(ctx context.Context, runID, actor string) (*store.Run,
 	}
 	if item, err := m.store.GetWorkItem(ctx, run.TeamID, run.ItemNumber); err == nil && item.ActiveRunID == run.RunID {
 		item.ActiveRunID = ""
+		store.AppendHistory(item, actor, "run_stopped", fmt.Sprintf("Stopped %s run", run.Agent))
 		_ = m.store.UpdateWorkItem(ctx, item)
 	}
 	m.hub.Publish(run.RunID, ActivityEvent{Kind: "status", Message: "Stopped by " + actor})

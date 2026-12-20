@@ -215,17 +215,21 @@ func (h *Handler) handleMe(w http.ResponseWriter, r *http.Request) {
 		teams = []*store.Team{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"subject":        u.Subject,
-		"name":           u.Name,
-		"email":          u.Email,
-		"role":           u.Role,
-		"hasClaudeToken": u.HasClaudeToken(),
-		"hasGHToken":     u.HasGHToken(),
-		"gitName":        u.GitName,
-		"gitEmail":       u.GitEmail,
-		"sessionLimit":   u.SessionLimit,
-		"weekLimit":      u.WeekLimit,
-		"teams":          teams,
+		"subject":             u.Subject,
+		"name":                u.Name,
+		"email":               u.Email,
+		"role":                u.Role,
+		"hasClaudeToken":      u.HasClaudeToken(),
+		"hasGHToken":          u.HasGHToken(),
+		"hasCopilotToken":     u.HasCopilotToken(),
+		"hasAntigravityToken": u.HasAntigravityToken(),
+		"defaultAgent":        u.PreferredAgent(),
+		"defaultModel":        u.DefaultModel,
+		"gitName":             u.GitName,
+		"gitEmail":            u.GitEmail,
+		"sessionLimit":        u.SessionLimit,
+		"weekLimit":           u.WeekLimit,
+		"teams":               teams,
 	})
 }
 

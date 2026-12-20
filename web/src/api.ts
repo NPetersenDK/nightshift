@@ -2,6 +2,7 @@ import type {
   APIKey,
   ActivityEvent,
   AdminUser,
+  AgentProvider,
   CredentialsView,
   LoginProvider,
   Me,
@@ -107,8 +108,11 @@ export const api = {
     }),
 
   // Runs
-  startItem: (teamId: string, num: number) =>
-    req<Run>(`/api/teams/${encodeURIComponent(teamId)}/items/${num}/start`, { method: "POST" }),
+  startItem: (teamId: string, num: number, opts?: { agent?: AgentProvider; model?: string }) =>
+    req<Run>(`/api/teams/${encodeURIComponent(teamId)}/items/${num}/start`, {
+      method: "POST",
+      body: JSON.stringify(opts ?? {}),
+    }),
   queueItem: (teamId: string, num: number, queued: boolean) =>
     req<WorkItem>(`/api/teams/${encodeURIComponent(teamId)}/items/${num}/queue`, {
       method: "POST",
@@ -126,13 +130,17 @@ export const api = {
   updateCredentials: (body: {
     claudeToken?: string;
     ghToken?: string;
+    copilotToken?: string;
+    antigravityToken?: string;
+    defaultAgent?: AgentProvider;
+    defaultModel?: string;
     gitName?: string;
     gitEmail?: string;
     sessionLimit?: number;
     weekLimit?: number;
   }) => req<CredentialsView>("/api/me/credentials", { method: "PUT", body: JSON.stringify(body) }),
-  deleteCredential: (kind: "claude" | "github") =>
-    req<{ hasClaudeToken: boolean; hasGHToken: boolean }>(`/api/me/credentials/${kind}`, {
+  deleteCredential: (kind: "claude" | "github" | "copilot" | "antigravity") =>
+    req<CredentialsView>(`/api/me/credentials/${kind}`, {
       method: "DELETE",
     }),
   getUsage: () =>

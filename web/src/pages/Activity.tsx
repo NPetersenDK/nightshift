@@ -67,7 +67,7 @@ export function Activity() {
   }
 
   async function stop(run: Run) {
-    if (!(await confirm(`Stop Claude run on #${run.itemNumber}?`, { danger: true, ok: "Stop run" }))) return;
+    if (!(await confirm(`Stop agent run on #${run.itemNumber}?`, { danger: true, ok: "Stop run" }))) return;
     await api.stopRun(run.runId);
     await load();
     await refreshActiveRuns();
@@ -108,7 +108,7 @@ export function Activity() {
         </button>
       </div>
       <p className="muted">
-        Live view of running and recent Claude containers. Activity streams stay in memory only and are not stored in the database.
+        Live view of running and recent agent containers. Activity streams stay in memory only and are not stored in the database.
       </p>
 
       {error && <div className="alert err">{error}</div>}
@@ -150,7 +150,7 @@ export function Activity() {
       )}
 
       <div className="card">
-        <h3>Container Runs</h3>
+        <h3>Agent Runs</h3>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -164,6 +164,7 @@ export function Activity() {
                 <SortTh s={sorter} k="user">
                   Owner
                 </SortTh>
+                <th>Agent</th>
                 <th>Trigger</th>
                 <SortTh s={sorter} k="status">
                   Status
@@ -176,7 +177,7 @@ export function Activity() {
             </thead>
             <tbody>
               {sorted.length === 0 ? (
-                <Empty cols={7}>No Claude runs yet.</Empty>
+                <Empty cols={8}>No agent runs yet.</Empty>
               ) : (
                 sorted.map((r) => (
                   <tr key={r.runId}>
@@ -187,6 +188,11 @@ export function Activity() {
                       <span className="mono small">#{r.itemNumber}</span> {r.itemTitle}
                     </td>
                     <td>{r.userName}</td>
+                    <td>
+                      <span className="badge info" title={r.model || undefined}>
+                        {r.agent || "claude"}
+                      </span>
+                    </td>
                     <td>
                       <span className="badge muted">{r.trigger}</span>
                     </td>

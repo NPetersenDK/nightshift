@@ -119,6 +119,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		CreatedBySub:       me.Subject,
 		CreatedAt:          time.Now().UTC(),
 	}
+	store.AppendHistory(item, me.Name, "created", "Created "+item.Type+" \""+item.Title+"\"")
 	if err := s.Store.CreateWorkItem(r.Context(), item); err != nil {
 		handleStoreErr(w, err)
 		return
@@ -172,18 +173,34 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
+	var changes []string
 	if req.Title != nil && strings.TrimSpace(*req.Title) != "" {
-		it.Title = strings.TrimSpace(*req.Title)
+		next := strings.TrimSpace(*req.Title)
+		if next != it.Title {
+			changes = append(changes, "title")
+		}
+		it.Title = next
 	}
 	if req.Description != nil {
-		it.Description = strings.TrimSpace(*req.Description)
+		next := strings.TrimSpace(*req.Description)
+		if next != it.Description {
+			changes = append(changes, "description")
+		}
+		it.Description = next
 	}
 	if req.AcceptanceCriteria != nil {
-		it.AcceptanceCriteria = strings.TrimSpace(*req.AcceptanceCriteria)
+		next := strings.TrimSpace(*req.AcceptanceCriteria)
+		if next != it.AcceptanceCriteria {
+			changes = append(changes, "acceptance criteria")
+		}
+		it.AcceptanceCriteria = next
 	}
 	if req.Status != nil {
 		switch *req.Status {
 		case store.StatusStart, store.StatusInProgress, store.StatusDone:
+			if *req.Status != it.Status {
+				changes = append(changes, "status: "+it.Status+" -> "+*req.Status)
+			}
 			it.Status = *req.Status
 			if *req.Status == store.StatusDone {
 				it.QueuedForAuto = false
@@ -193,6 +210,9 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 	if req.Priority != nil {
 		switch *req.Priority {
 		case store.PriorityLow, store.PriorityMedium, store.PriorityHigh, store.PriorityCritical:
+			if *req.Priority != it.Priority {
+				changes = append(changes, "priority: "+it.Priority+" -> "+*req.Priority)
+			}
 			it.Priority = *req.Priority
 		}
 	}
@@ -200,15 +220,26 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 		it.Position = *req.Position
 	}
 	if req.ParentNumber != nil {
+		if *req.ParentNumber != it.ParentNumber {
+			changes = append(changes, "parent changed")
+		}
 		it.ParentNumber = *req.ParentNumber
 	}
 	if req.SprintID != nil {
-		it.SprintID = strings.TrimSpace(*req.SprintID)
+		next := strings.TrimSpace(*req.SprintID)
+		if next != it.SprintID {
+			changes = append(changes, "sprint changed")
+		}
+		it.SprintID = next
 	}
 	if req.Repos != nil {
 		it.Repos = *req.Repos
+		changes = append(changes, "repositories updated")
 	}
 	if req.KeepOpen != nil {
+		if *req.KeepOpen != it.KeepOpen {
+			changes = append(changes, "keep open toggled")
+		}
 		it.KeepOpen = *req.KeepOpen
 	}
 	if req.AssigneeSub != nil {
@@ -225,12 +256,17 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 			it.QueuedBySub = me.Subject
 			it.QueuedByName = me.Name
 			it.QueuedAt = &now
+			changes = append(changes, "queued for auto-run")
 		} else {
 			it.QueuedForAuto = false
 			it.QueuedBySub = ""
 			it.QueuedByName = ""
 			it.QueuedAt = nil
+			changes = append(changes, "removed from queue")
 		}
+	}
+	if len(changes) > 0 {
+		store.AppendHistory(it, currentUser(r).Name, "updated", strings.Join(changes, ", "))
 	}
 	if err := s.Store.UpdateWorkItem(r.Context(), it); err != nil {
 		handleStoreErr(w, err)
@@ -275,6 +311,7 @@ func (s *Server) handleAddNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	store.AppendNote(it, currentUser(r).Name, req.Text)
+	store.AppendHistory(it, currentUser(r).Name, "note", "Added comment")
 	if err := s.Store.UpdateWorkItem(r.Context(), it); err != nil {
 		handleStoreErr(w, err)
 		return

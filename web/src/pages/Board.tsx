@@ -7,7 +7,7 @@ import { useConfirm } from "../design/Confirm";
 import { Empty } from "../design/Empty";
 import { Modal } from "../design/Modal";
 import { useDragBetween } from "../dnd";
-import type { ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
+import type { AgentProvider, ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
 
 type BoardView = "taskboard" | "flat";
 
@@ -74,6 +74,16 @@ export function Board() {
   const [confirm, confirmDialog] = useConfirm();
 
   const teamId = activeTeam?.id ?? "";
+  const aiEnabled = !activeTeam?.aiDisabled;
+
+  const availableAgents = useMemo<AgentProvider[]>(() => {
+    const out: AgentProvider[] = [];
+    if (!me.hasGHToken) return out;
+    if (me.hasClaudeToken) out.push("claude");
+    if (me.hasCopilotToken || me.hasGHToken) out.push("copilot");
+    if (me.hasAntigravityToken) out.push("antigravity");
+    return out;
+  }, [me.hasGHToken, me.hasClaudeToken, me.hasCopilotToken, me.hasAntigravityToken]);
 
   const load = useCallback(async () => {
     if (!teamId) return;
@@ -255,28 +265,47 @@ export function Board() {
     }
   };
 
-  async function startWithClaude(it: WorkItem) {
+  async function startAgentRun(it: WorkItem, agent?: AgentProvider, rethrow = false) {
     if (!teamId) return;
-    if (!me.hasClaudeToken || !me.hasGHToken) {
-      setError("Please configure both your Claude OAuth token and GitHub token in Credentials first.");
+    if (!aiEnabled) {
+      const msg = "AI agents are disabled for this team.";
+      if (rethrow) throw new Error(msg);
+      setError(msg);
+      return;
+    }
+    const chosen = agent || (availableAgents.includes(me.defaultAgent) ? me.defaultAgent : availableAgents[0]);
+    if (!chosen) {
+      const msg = "Configure your GitHub token and at least one agent token in Credentials first.";
+      if (rethrow) throw new Error(msg);
+      setError(msg);
       return;
     }
     setBusyItem(it.number);
     try {
-      await api.startItem(teamId, it.number);
+      await api.startItem(teamId, it.number, { agent: chosen });
       await load();
       await refreshActiveRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to start Claude run");
+      const msg = e instanceof Error ? e.message : "Failed to start agent run";
+      if (rethrow) throw new Error(msg);
+      setError(msg);
     } finally {
       setBusyItem(null);
     }
   }
 
-  async function toggleQueue(it: WorkItem) {
+  async function toggleQueue(it: WorkItem, rethrow = false) {
     if (!teamId) return;
-    if (!it.queuedForAuto && (!me.hasClaudeToken || !me.hasGHToken)) {
-      setError("Please configure both your Claude OAuth token and GitHub token in Credentials first.");
+    if (!aiEnabled) {
+      const msg = "AI agents are disabled for this team.";
+      if (rethrow) throw new Error(msg);
+      setError(msg);
+      return;
+    }
+    if (!it.queuedForAuto && availableAgents.length === 0) {
+      const msg = "Configure your GitHub token and at least one agent token in Credentials first.";
+      if (rethrow) throw new Error(msg);
+      setError(msg);
       return;
     }
     setBusyItem(it.number);
@@ -284,20 +313,24 @@ export function Board() {
       await api.queueItem(teamId, it.number, !it.queuedForAuto);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update queue state");
+      const msg = e instanceof Error ? e.message : "Failed to update queue state";
+      if (rethrow) throw new Error(msg);
+      setError(msg);
     } finally {
       setBusyItem(null);
     }
   }
 
-  async function stopRun(runId: string) {
-    if (!(await confirm("Stop this running Claude container?", { danger: true, ok: "Stop run" }))) return;
+  async function stopRun(runId: string, rethrow = false) {
+    if (!(await confirm("Stop this running agent container?", { danger: true, ok: "Stop run" }))) return;
     try {
       await api.stopRun(runId);
       await load();
       await refreshActiveRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to stop run");
+      const msg = e instanceof Error ? e.message : "Failed to stop run";
+      if (rethrow) throw new Error(msg);
+      setError(msg);
     }
   }
 
@@ -386,7 +419,7 @@ export function Board() {
             <i className="fa-solid fa-bookmark" aria-hidden="true" /> #{parent.number} {parent.title}
           </div>
         )}
-        {it.status !== "done" && (
+        {aiEnabled && it.status !== "done" && (
           <div className="row wrap tight">
             {isRunning ? (
               <button
@@ -402,16 +435,16 @@ export function Board() {
                   type="button"
                   className="btn primary sm"
                   disabled={busyItem === it.number}
-                  onClick={() => void startWithClaude(it)}
+                  onClick={() => void startAgentRun(it)}
                 >
-                  <i className="fa-solid fa-play" aria-hidden="true" /> Start with Claude
+                  <i className="fa-solid fa-play" aria-hidden="true" /> Start Agent
                 </button>
                 <button
                   type="button"
                   className={`btn sm${it.queuedForAuto ? " on" : ""}`}
                   disabled={busyItem === it.number}
                   onClick={() => void toggleQueue(it)}
-                  title="Run automatically when your Claude usage allows"
+                  title="Run automatically when usage allows"
                 >
                   <i className="fa-solid fa-clock" aria-hidden="true" />{" "}
                   {it.queuedForAuto ? "Queued" : "Queue"}
@@ -699,9 +732,9 @@ export function Board() {
         User Stories sit on the left with their Tasks grouped across Start, In Progress, and Done. Click any card for details, or drag Tasks across columns and Stories.
       </p>
 
-      {(!me.hasClaudeToken || !me.hasGHToken) && (
+      {aiEnabled && availableAgents.length === 0 && (
         <div className="alert warn">
-          Add your personal Claude OAuth token and GitHub token in{" "}
+          Add your GitHub token and agent credentials in{" "}
           <Link to="/settings/tokens">Credentials</Link> before starting or queueing tasks.
         </div>
       )}
@@ -791,6 +824,9 @@ export function Board() {
           sprints={sprints}
           repos={activeTeam.repos.map((r) => r.alias)}
           run={selected.activeRunId ? runsById.get(selected.activeRunId) : undefined}
+          aiEnabled={aiEnabled}
+          availableAgents={availableAgents}
+          defaultAgent={me.defaultAgent}
           onClose={() => setSelected(null)}
           onChanged={() => {
             void load();
@@ -801,9 +837,9 @@ export function Board() {
             setSelected(null);
             setCreateTarget({ type, parentNumber, sprintId });
           }}
-          onStart={(it) => void startWithClaude(it)}
-          onQueue={(it) => void toggleQueue(it)}
-          onStop={(runId) => void stopRun(runId)}
+          onStart={(it, agent) => startAgentRun(it, agent, true)}
+          onQueue={(it) => toggleQueue(it, true)}
+          onStop={(runId) => stopRun(runId, true)}
         />
       )}
       {confirmDialog}

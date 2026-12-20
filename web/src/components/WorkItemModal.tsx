@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useConfirm } from "../design/Confirm";
 import { Modal } from "../design/Modal";
-import type { ActivityEvent, ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
+import type { ActivityEvent, AgentProvider, ItemPriority, ItemStatus, ItemType, Run, Sprint, WorkItem } from "../types";
+
+const AGENT_LABELS: Record<AgentProvider, string> = {
+  claude: "Claude Code",
+  copilot: "GitHub Copilot",
+  antigravity: "Antigravity (agy)",
+};
 
 function typeMeta(type: ItemType): { label: string; icon: string; iconCls: string; headCls: string } {
   switch (type) {
@@ -22,6 +28,9 @@ export function WorkItemModal({
   sprints,
   repos,
   run,
+  aiEnabled = true,
+  availableAgents = [],
+  defaultAgent,
   onClose,
   onChanged,
   onSelectItem,
@@ -36,13 +45,16 @@ export function WorkItemModal({
   sprints: Sprint[];
   repos: string[];
   run?: Run;
+  aiEnabled?: boolean;
+  availableAgents?: AgentProvider[];
+  defaultAgent?: AgentProvider;
   onClose: () => void;
   onChanged: () => void;
   onSelectItem: (next: WorkItem) => void;
   onCreateChild?: (type: ItemType, parentNumber: number, sprintId: string) => void;
-  onStart?: (it: WorkItem) => void;
-  onQueue?: (it: WorkItem) => void;
-  onStop?: (runId: string) => void;
+  onStart?: (it: WorkItem, agent?: AgentProvider) => Promise<void> | void;
+  onQueue?: (it: WorkItem) => Promise<void> | void;
+  onStop?: (runId: string) => Promise<void> | void;
 }) {
   const [title, setTitle] = useState(item.title);
   const [description, setDescription] = useState(item.description ?? "");
@@ -55,6 +67,12 @@ export function WorkItemModal({
   const [selRepos, setSelRepos] = useState<string[]>(item.repos ?? []);
   const [noteText, setNoteText] = useState("");
   const [notes, setNotes] = useState(item.notes ?? []);
+  const [bottomTab, setBottomTab] = useState<"discussion" | "history">("discussion");
+  const [selectedAgent, setSelectedAgent] = useState<AgentProvider>(
+    defaultAgent && availableAgents.includes(defaultAgent)
+      ? defaultAgent
+      : availableAgents[0] ?? "claude"
+  );
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [confirm, confirmDialog] = useConfirm();
   const [saving, setSaving] = useState(false);
@@ -140,6 +158,36 @@ export function WorkItemModal({
     }
   }
 
+  async function handleStart() {
+    if (!onStart) return;
+    setErr(null);
+    try {
+      await onStart(item, availableAgents.length > 0 ? selectedAgent : undefined);
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : "Failed to start agent run");
+    }
+  }
+
+  async function handleQueue() {
+    if (!onQueue) return;
+    setErr(null);
+    try {
+      await onQueue(item);
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : "Failed to update queue state");
+    }
+  }
+
+  async function handleStop(runId: string) {
+    if (!onStop) return;
+    setErr(null);
+    try {
+      await onStop(runId);
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : "Failed to stop run");
+    }
+  }
+
   async function submitNote() {
     if (!noteText.trim()) return;
     try {
@@ -187,20 +235,34 @@ export function WorkItemModal({
               )}
             </div>
             <div className="row tight wrap">
-              {isTask && onStart && onQueue && onStop && (
+              {isTask && aiEnabled && onStart && onQueue && onStop && (
                 isRunning ? (
-                  <button type="button" className="btn danger sm" onClick={() => onStop(run.runId)}>
-                    <i className="fa-solid fa-stop" aria-hidden="true" /> Stop Claude
+                  <button type="button" className="btn danger sm" onClick={() => void handleStop(run.runId)}>
+                    <i className="fa-solid fa-stop" aria-hidden="true" /> Stop Agent
                   </button>
                 ) : (
                   <>
-                    <button type="button" className="btn primary sm" onClick={() => onStart(item)}>
-                      <i className="fa-solid fa-play" aria-hidden="true" /> Start with Claude
+                    {availableAgents.length > 0 && (
+                      <select
+                        className="wi-agent-select"
+                        aria-label="Agent"
+                        value={selectedAgent}
+                        onChange={(e) => setSelectedAgent(e.target.value as AgentProvider)}
+                      >
+                        {availableAgents.map((a) => (
+                          <option key={a} value={a}>
+                            {AGENT_LABELS[a]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button type="button" className="btn primary sm" onClick={() => void handleStart()}>
+                      <i className="fa-solid fa-play" aria-hidden="true" /> Start Agent
                     </button>
                     <button
                       type="button"
                       className={`btn sm${item.queuedForAuto ? " on" : ""}`}
-                      onClick={() => onQueue(item)}
+                      onClick={() => void handleQueue()}
                     >
                       <i className="fa-solid fa-clock" aria-hidden="true" />{" "}
                       {item.queuedForAuto ? "Queued" : "Queue"}
@@ -323,38 +385,71 @@ export function WorkItemModal({
             )}
 
             <div className="wi-group">
-              <span className="wi-label">Discussion</span>
-              <div className="row">
-                <input
-                  className="grow"
-                  placeholder="Add a comment, status note, or blocker..."
-                  value={noteText}
-                  onChange={(e) => setNoteText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      void submitNote();
-                    }
-                  }}
-                />
-                <button type="button" className="btn nowrap" onClick={() => void submitNote()}>
-                  Add comment
+              <div className="tabs">
+                <button
+                  type="button"
+                  className={`tab${bottomTab === "discussion" ? " on" : ""}`}
+                  onClick={() => setBottomTab("discussion")}
+                >
+                  Discussion ({notes.length})
+                </button>
+                <button
+                  type="button"
+                  className={`tab${bottomTab === "history" ? " on" : ""}`}
+                  onClick={() => setBottomTab("history")}
+                >
+                  History ({item.history?.length ?? 0})
                 </button>
               </div>
-              {notes.length > 0 ? (
-                <div className="note-list">
-                  {notes.map((n) => (
-                    <div key={n.id} className="note-entry">
-                      <div className="row between small muted">
-                        <strong>{n.author}</strong>
-                        <span>{new Date(n.createdAt).toLocaleString()}</span>
+              {bottomTab === "discussion" ? (
+                <>
+                  <div className="row">
+                    <input
+                      className="grow"
+                      placeholder="Add a comment, status note, or blocker..."
+                      value={noteText}
+                      onChange={(e) => setNoteText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void submitNote();
+                        }
+                      }}
+                    />
+                    <button type="button" className="btn nowrap" onClick={() => void submitNote()}>
+                      Add comment
+                    </button>
+                  </div>
+                  {notes.length > 0 ? (
+                    <div className="note-list">
+                      {notes.map((n) => (
+                        <div key={n.id} className="note-entry">
+                          <div className="row between small muted">
+                            <strong>{n.author}</strong>
+                            <span>{new Date(n.createdAt).toLocaleString()}</span>
+                          </div>
+                          <p>{n.text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="wi-empty">No comments yet.</div>
+                  )}
+                </>
+              ) : item.history && item.history.length > 0 ? (
+                <div className="history-list">
+                  {[...item.history].reverse().map((h) => (
+                    <div key={h.id} className="history-entry">
+                      <div className="row between small">
+                        <strong>{h.actor}</strong>
+                        <span className="wi-muted">{new Date(h.createdAt).toLocaleString()}</span>
                       </div>
-                      <p>{n.text}</p>
+                      <span className="wi-muted">{h.detail || h.action}</span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="wi-empty">No comments yet.</div>
+                <div className="wi-empty">No history recorded yet.</div>
               )}
             </div>
           </div>

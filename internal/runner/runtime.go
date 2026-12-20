@@ -10,15 +10,18 @@ import (
 
 // StartAgentSpec defines one containerized agent invocation.
 type StartAgentSpec struct {
-	RunID       string
-	UserSub     string
-	ClaudeToken string
-	GHToken     string
-	RunToken    string
-	InternalURL string
-	GitName     string
-	GitEmail    string
-	Timeout     time.Duration
+	RunID            string
+	UserSub          string
+	Agent            string
+	ClaudeToken      string
+	GHToken          string
+	CopilotToken     string
+	AntigravityToken string
+	RunToken         string
+	InternalURL      string
+	GitName          string
+	GitEmail         string
+	Timeout          time.Duration
 }
 
 // AgentRepo describes one repository the agent container should clone into /work/<alias>.
@@ -36,6 +39,7 @@ type BootstrapPayload struct {
 	TeamID        string            `json:"teamId"`
 	ItemNumber    int64             `json:"itemNumber"`
 	Branch        string            `json:"branch"`
+	Agent         string            `json:"agent,omitempty"`
 	Repos         []AgentRepo       `json:"repos"`
 	Prompt        string            `json:"prompt"`
 	Model         string            `json:"model,omitempty"`

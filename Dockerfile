@@ -18,14 +18,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-cer
  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
  && apt-get update && apt-get install -y --no-install-recommends gh \
  && rm -rf /var/lib/apt/lists/* \
- && npm install -g @anthropic-ai/claude-code
+ && npm install -g @anthropic-ai/claude-code @github/copilot
 COPY --from=golang:1.27-trixie /usr/local/go /usr/local/go
 COPY --from=build /out/nightshift /usr/local/bin/nightshift
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh \
  && useradd -m -s /bin/bash agent \
- && mkdir -p /work /home/agent/.claude && chown -R agent /work /home/agent
-ENV PATH="/usr/local/go/bin:/home/agent/go/bin:${PATH}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+ && mkdir -p /work /home/agent/.claude /home/agent/.gemini && chown -R agent /work /home/agent
+ENV PATH="/usr/local/go/bin:/home/agent/go/bin:/home/agent/.local/bin:${PATH}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 USER agent
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash || true
 WORKDIR /work
 ENTRYPOINT ["entrypoint.sh"]

@@ -18,6 +18,7 @@ var (
 )
 
 const MaxItemNotes = 50
+const MaxItemHistory = 100
 
 // Store defines the persistence contract for Nightshift (Azure Table Storage or in-memory).
 type Store interface {
@@ -158,6 +159,27 @@ func AppendNote(item *WorkItem, author, text string) {
 	}
 }
 
+// AppendHistory records an audit/lifecycle event on a work item, keeping the newest MaxItemHistory entries.
+func AppendHistory(item *WorkItem, actor, action, detail string) {
+	detail = strings.TrimSpace(detail)
+	if len(detail) > 240 {
+		detail = detail[:240]
+	}
+	if actor == "" {
+		actor = "Nightshift"
+	}
+	item.History = append(item.History, WorkItemHistoryEntry{
+		ID:        NewID(6),
+		Actor:     actor,
+		Action:    action,
+		Detail:    detail,
+		CreatedAt: time.Now().UTC(),
+	})
+	if len(item.History) > MaxItemHistory {
+		item.History = item.History[len(item.History)-MaxItemHistory:]
+	}
+}
+
 // MergePRLinks appends distinct PR URLs preserving order.
 func MergePRLinks(existing, added []string) []string {
 	out := append([]string(nil), existing...)
@@ -192,6 +214,7 @@ func CascadeClose(ctx context.Context, s Store, teamID string, itemNum int64, au
 	res := &CascadeCloseResult{Primary: item}
 
 	if commentOnly {
+		AppendHistory(item, author, "note", "Added comment via agent close")
 		if err := s.UpdateWorkItem(ctx, item); err != nil {
 			return nil, err
 		}
@@ -202,6 +225,7 @@ func CascadeClose(ctx context.Context, s Store, teamID string, itemNum int64, au
 	item.Status = StatusDone
 	item.QueuedForAuto = false
 	item.ActiveRunID = ""
+	AppendHistory(item, author, "status", "Marked done")
 	if err := s.UpdateWorkItem(ctx, item); err != nil {
 		return nil, err
 	}
@@ -245,6 +269,7 @@ func CascadeClose(ctx context.Context, s Store, teamID string, itemNum int64, au
 			break
 		}
 		AppendNote(parent, "Nightshift", fmt.Sprintf("All children closed (last: #%d)", cur.Number))
+		AppendHistory(parent, "Nightshift", "status", fmt.Sprintf("Auto-closed (all children done; last: #%d)", cur.Number))
 		parent.Status = StatusDone
 		parent.QueuedForAuto = false
 		parent.ActiveRunID = ""

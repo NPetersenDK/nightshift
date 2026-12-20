@@ -92,10 +92,34 @@ func RunAgentCLI() error {
 		}
 	}
 
-	args := buildClaudeArgs(boot)
-	cmd := exec.Command("claude", args...)
+	agent := strings.ToLower(strings.TrimSpace(boot.Agent))
+	if agent == "" {
+		agent = strings.ToLower(strings.TrimSpace(os.Getenv("NIGHTSHIFT_AGENT")))
+	}
+	if agent == "" {
+		agent = store.AgentClaude
+	}
+
+	var cmd *exec.Cmd
+	switch agent {
+	case store.AgentCopilot:
+		args := []string{"-p", boot.Prompt, "--allow-all"}
+		if boot.Model != "" {
+			args = append(args, "--model", boot.Model)
+		}
+		cmd = exec.Command("copilot", args...)
+	case store.AgentAntigravity:
+		args := []string{"-p", boot.Prompt, "--output-format", "json"}
+		if boot.Model != "" {
+			args = append(args, "--model", boot.Model)
+		}
+		cmd = exec.Command("agy", args...)
+	default:
+		args := buildClaudeArgs(boot)
+		cmd = exec.Command("claude", args...)
+		cmd.Stdin = strings.NewReader(boot.Prompt)
+	}
 	cmd.Dir = workDir
-	cmd.Stdin = strings.NewReader(boot.Prompt)
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

@@ -19,7 +19,15 @@ func (s *Server) handleStartItem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid item number")
 		return
 	}
-	run, err := s.Runner.StartTask(r.Context(), teamID, num, currentUser(r).Subject, store.TriggerManual)
+	var req struct {
+		Agent string `json:"agent"`
+		Model string `json:"model"`
+	}
+	_ = decodeJSON(r, &req)
+	run, err := s.Runner.StartTaskWithOptions(r.Context(), teamID, num, currentUser(r).Subject, store.TriggerManual, runner.StartOptions{
+		Agent: req.Agent,
+		Model: req.Model,
+	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -49,9 +57,27 @@ func (s *Server) handleQueueItem(w http.ResponseWriter, r *http.Request) {
 		target = *req.Queued
 	}
 	if target {
+		team, err := s.Store.GetTeam(r.Context(), teamID)
+		if err != nil {
+			handleStoreErr(w, err)
+			return
+		}
+		if team.AIDisabled {
+			writeError(w, http.StatusBadRequest, "AI agents are disabled for this team")
+			return
+		}
 		u, err := s.Store.GetUser(r.Context(), me.Subject)
-		if err != nil || !u.HasClaudeToken() || !u.HasGHToken() {
-			writeError(w, http.StatusBadRequest, "Configure both Claude and GitHub tokens in Credentials before queueing")
+		if err != nil || !u.HasGHToken() {
+			writeError(w, http.StatusBadRequest, "Configure your GitHub token in Credentials before queueing")
+			return
+		}
+		agent := u.PreferredAgent()
+		if agent == store.AgentClaude && !u.HasClaudeToken() {
+			writeError(w, http.StatusBadRequest, "Configure your Claude OAuth token in Credentials before queueing")
+			return
+		}
+		if agent == store.AgentAntigravity && !u.HasAntigravityToken() {
+			writeError(w, http.StatusBadRequest, "Configure your Antigravity CLI token in Credentials before queueing")
 			return
 		}
 		now := time.Now().UTC()
@@ -59,11 +85,13 @@ func (s *Server) handleQueueItem(w http.ResponseWriter, r *http.Request) {
 		it.QueuedBySub = me.Subject
 		it.QueuedByName = me.Name
 		it.QueuedAt = &now
+		store.AppendHistory(it, me.Name, "queued", "Queued for auto-run ("+agent+")")
 	} else {
 		it.QueuedForAuto = false
 		it.QueuedBySub = ""
 		it.QueuedByName = ""
 		it.QueuedAt = nil
+		store.AppendHistory(it, me.Name, "queued", "Removed from queue")
 	}
 	if err := s.Store.UpdateWorkItem(r.Context(), it); err != nil {
 		handleStoreErr(w, err)

@@ -1,4 +1,5 @@
 export type GlobalRole = "admin" | "member";
+export type AgentProvider = "claude" | "copilot" | "antigravity";
 export type ItemType = "feature" | "story" | "task";
 export type ItemStatus = "start" | "in_progress" | "done";
 export type ItemPriority = "low" | "medium" | "high" | "critical";
@@ -36,6 +37,7 @@ export interface Team {
   webhookFormat?: string;
   defaultModel?: string;
   models?: Record<string, string>;
+  aiDisabled?: boolean;
   nextItemSeq: number;
   createdAt: string;
   updatedAt: string;
@@ -60,6 +62,10 @@ export interface Me {
   role: GlobalRole;
   hasClaudeToken: boolean;
   hasGHToken: boolean;
+  hasCopilotToken: boolean;
+  hasAntigravityToken: boolean;
+  defaultAgent: AgentProvider;
+  defaultModel: string;
   gitName: string;
   gitEmail: string;
   sessionLimit: number;
@@ -75,6 +81,8 @@ export interface AdminUser {
   role: GlobalRole;
   hasClaudeToken: boolean;
   hasGHToken: boolean;
+  hasCopilotToken: boolean;
+  hasAntigravityToken: boolean;
   teamIds: string[];
   lastSeenAt: string;
 }
@@ -94,6 +102,14 @@ export interface WorkItemNote {
   id: string;
   author: string;
   text: string;
+  createdAt: string;
+}
+
+export interface WorkItemHistoryEntry {
+  id: string;
+  actor: string;
+  action: string;
+  detail: string;
   createdAt: string;
 }
 
@@ -121,6 +137,7 @@ export interface WorkItem {
   branch?: string;
   prLinks?: string[];
   notes?: WorkItemNote[];
+  history?: WorkItemHistoryEntry[];
   createdBySub?: string;
   createdAt: string;
   updatedAt: string;
@@ -134,6 +151,8 @@ export interface Run {
   userSub: string;
   userName: string;
   trigger: string;
+  agent?: AgentProvider;
+  model?: string;
   status: RunStatus;
   runtimeRef?: string;
   branch?: string;
@@ -169,6 +188,10 @@ export interface UsageSnapshot {
 export interface CredentialsView {
   hasClaudeToken: boolean;
   hasGHToken: boolean;
+  hasCopilotToken: boolean;
+  hasAntigravityToken: boolean;
+  defaultAgent: AgentProvider;
+  defaultModel: string;
   gitName: string;
   gitEmail: string;
   sessionLimit: number;

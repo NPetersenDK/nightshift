@@ -125,6 +125,9 @@ func (k *K8sRuntime) StartAgent(ctx context.Context, spec StartAgentSpec) (strin
 	env := []corev1.EnvVar{
 		{Name: "CLAUDE_CODE_OAUTH_TOKEN", ValueFrom: k.secretRef(secName, "claude-token")},
 		{Name: "GH_TOKEN", ValueFrom: k.secretRef(secName, "gh-token")},
+		{Name: "COPILOT_GITHUB_TOKEN", ValueFrom: k.secretRef(secName, "copilot-token")},
+		{Name: "GEMINI_API_KEY", ValueFrom: k.secretRef(secName, "antigravity-token")},
+		{Name: "NIGHTSHIFT_AGENT", Value: spec.Agent},
 		{Name: "NIGHTSHIFT_RUN_TOKEN", ValueFrom: k.secretRef(secName, "run-token")},
 		{Name: "NIGHTSHIFT_RUN_ID", Value: spec.RunID},
 		{Name: "NIGHTSHIFT_INTERNAL_URL", Value: spec.InternalURL},
@@ -197,9 +200,11 @@ func (k *K8sRuntime) StartAgent(ctx context.Context, spec StartAgentSpec) (strin
 		},
 		Type: corev1.SecretTypeOpaque,
 		StringData: map[string]string{
-			"claude-token": spec.ClaudeToken,
-			"gh-token":     spec.GHToken,
-			"run-token":    spec.RunToken,
+			"claude-token":      spec.ClaudeToken,
+			"gh-token":          spec.GHToken,
+			"copilot-token":     spec.CopilotToken,
+			"antigravity-token": spec.AntigravityToken,
+			"run-token":         spec.RunToken,
 		},
 	}
 	if _, err := k.client.CoreV1().Secrets(ns).Create(ctx, secret, metav1.CreateOptions{}); err != nil {
