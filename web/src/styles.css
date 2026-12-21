@@ -438,10 +438,6 @@
   min-width: 200px;
   flex: 1;
 }
-.empty-actions {
-  display: flex;
-  justify-content: center;
-}
 .dialog-md {
   width: min(680px, calc(100vw - 48px));
   max-width: none;

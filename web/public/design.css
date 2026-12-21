@@ -1,4 +1,4 @@
-/* design v1.6.0 */
+/* design v1.7.0 */
 
 /* ---------- Tokens ---------- */
 :root {
@@ -6,8 +6,10 @@
   --panel: #14181e;
   --panel-2: #1b2129;
   --text: #fff;
-  --muted: #fff;
+  --muted: #9aa4b2;
   --border: #2a323c;
+  --ctrl-h: 38px;
+  --ctrl-h-sm: 32px;
   --ok: #3fb950;
   --warn: #d29922;
   --err: #f85149;
@@ -101,8 +103,14 @@ td.row > * + * { margin-left: 8px; }
    centre line. Unlike .row.wrap it does not push buttons to the bottom edge, and
    inputs and selects get the same height as .btn.sm. */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.toolbar input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
-.toolbar select { padding: 5px 10px; font-size: 13px; }
+.toolbar :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select) {
+  height: var(--ctrl-h-sm); padding: 0 10px; font-size: 13px; line-height: calc(var(--ctrl-h-sm) - 2px);
+}
+.toolbar > .btn {
+  height: var(--ctrl-h-sm); padding: 0 10px; font-size: 13px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.toolbar > .btn.icon { width: var(--ctrl-h-sm); justify-content: center; padding: 0; }
 /* The search field in a toolbar: one width everywhere, full width on a phone. */
 input.search { width: 220px; max-width: 100%; }
 @media (max-width: 576px) { input.search { width: 100%; } }
@@ -131,6 +139,11 @@ input.search { width: 220px; max-width: 100%; }
 .stale { opacity: .5; }
 /* Nothing to show: a centred muted line in place of a list or table body. */
 .empty { text-align: center; padding: 24px 0; color: var(--muted); }
+.empty-box {
+  background: var(--inset); border: 1px dashed var(--border-strong); border-radius: 8px;
+  padding: 14px 16px; text-align: center; font-size: 13px; color: var(--muted);
+}
+.empty-actions { display: flex; justify-content: center; gap: 10px; }
 .table-wrap { overflow-x: auto; }
 .hidden, [hidden] { display: none !important; }
 .sr-only {
@@ -200,13 +213,13 @@ ul.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction
 /* ---------- Forms ---------- */
 label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 label.checkbox { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
-input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]),
-select, textarea {
+:where(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]), select, textarea) {
   background: var(--panel-2); color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font: inherit;
 }
-input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]):focus,
-select:focus, textarea:focus { border-color: var(--accent-edge); }
+:where(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]), select, textarea):focus {
+  border-color: var(--accent-edge);
+}
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 input[type=color] {
   width: 44px; height: 34px; padding: 2px; cursor: pointer;
@@ -389,6 +402,9 @@ a.btn.ghost.danger { color: var(--danger); }
 .modal.wide { max-width: 560px; text-align: left; }
 /* Detail and search dialogs: wide, scrolls inside. */
 .modal.lg { max-width: 760px; max-height: 90vh; overflow-y: auto; text-align: left; }
+/* Large workspace dialogs with explicit widths (for editors, detail modals, split views). */
+.modal.xl { width: min(960px, calc(100vw - 48px)); max-width: none; max-height: 90vh; overflow-y: auto; text-align: left; }
+.modal.xxl { width: min(1280px, calc(100vw - 48px)); max-width: none; max-height: 92vh; overflow-y: auto; text-align: left; }
 .modal .log { text-align: left; }
 /* Native <dialog class="modal">: open with showModal(), close with close(). */
 dialog.modal { color: var(--text); margin: auto; width: calc(100% - 32px); }
