@@ -80,10 +80,10 @@ export function Backlog() {
     await load();
   }
 
-  async function startWithClaude(it: WorkItem) {
+  async function startAgentRun(it: WorkItem) {
     if (!teamId) return;
-    if (!me.hasClaudeToken || !me.hasGHToken) {
-      setError("Please configure both your Claude OAuth token and GitHub token in Credentials first.");
+    if (!me.hasGHToken) {
+      setError("Please configure your GitHub token and agent credentials in Credentials first.");
       return;
     }
     try {
@@ -91,14 +91,14 @@ export function Backlog() {
       await load();
       await refreshActiveRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to start Claude run");
+      setError(e instanceof Error ? e.message : "Failed to start agent run");
     }
   }
 
   async function toggleQueue(it: WorkItem) {
     if (!teamId) return;
-    if (!it.queuedForAuto && (!me.hasClaudeToken || !me.hasGHToken)) {
-      setError("Please configure both your Claude OAuth token and GitHub token in Credentials first.");
+    if (!it.queuedForAuto && !me.hasGHToken) {
+      setError("Please configure your GitHub token and agent credentials in Credentials first.");
       return;
     }
     try {
@@ -110,7 +110,7 @@ export function Backlog() {
   }
 
   async function stopRun(runId: string) {
-    if (!(await confirm("Stop this running Claude container?", { danger: true, ok: "Stop run" }))) return;
+    if (!(await confirm("Stop this running agent container?", { danger: true, ok: "Stop run" }))) return;
     await api.stopRun(runId);
     await load();
     await refreshActiveRuns();
@@ -395,7 +395,7 @@ export function Backlog() {
             setSelected(null);
             setCreateTarget({ type, parentNumber, sprintId });
           }}
-          onStart={(it) => void startWithClaude(it)}
+          onStart={(it) => void startAgentRun(it)}
           onQueue={(it) => void toggleQueue(it)}
           onStop={(runId) => void stopRun(runId)}
         />

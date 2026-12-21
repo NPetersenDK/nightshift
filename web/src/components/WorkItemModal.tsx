@@ -279,7 +279,7 @@ export function WorkItemModal({
               </span>
               {isRunning && (
                 <span className="badge ok live">
-                  <i className="fa-solid fa-robot" aria-hidden="true" /> Claude running
+                  <i className="fa-solid fa-robot" aria-hidden="true" /> Agent running
                 </span>
               )}
               {item.queuedForAuto && !item.activeRunId && (
@@ -529,7 +529,7 @@ export function WorkItemModal({
 
             {activity.length > 0 && (
               <div className="wi-group">
-                <span className="wi-label">Live Claude Activity</span>
+                <span className="wi-label">Live Agent Activity</span>
                 <div className="log activity-log">
                   {activity.map((ev) => (
                     <div

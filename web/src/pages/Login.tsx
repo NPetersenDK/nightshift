@@ -23,7 +23,7 @@ export function Login() {
         <h1>
           <i className="fa-solid fa-moon" aria-hidden="true" /> Nightshift
         </h1>
-        <p className="muted">Sign in with SSO to manage boards and run Claude Code agents.</p>
+        <p className="muted">Sign in with SSO to manage boards and run AI agents.</p>
 
         {oidcEnabled ? (
           providers && providers.length > 0 ? (
