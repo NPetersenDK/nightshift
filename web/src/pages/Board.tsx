@@ -61,6 +61,7 @@ export function Board() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [sprintFilter, setSprintFilter] = useState<string>("all");
   const [featureFilter, setFeatureFilter] = useState<number | null>(null);
+  const [labelFilter, setLabelFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [showDone, setShowDone] = useState(true);
   const [viewMode, setViewMode] = useState<BoardView>("taskboard");
@@ -169,23 +170,32 @@ export function Board() {
     [byNum]
   );
 
+  const allLabels = useMemo(() => {
+    const s = new Set<string>();
+    for (const it of items) {
+      for (const l of it.labels ?? []) s.add(l);
+    }
+    return Array.from(s).sort();
+  }, [items]);
+
   const visibleTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((it) => {
-      if (it.type !== "task") return false;
+      if (it.type !== "task" && it.type !== "bug") return false;
       if (!showDone && it.status === "done") return false;
       if (sprintFilter !== "all") {
         if (sprintFilter === "none" && it.sprintId) return false;
         if (sprintFilter !== "none" && it.sprintId !== sprintFilter) return false;
       }
       if (featureFilter !== null && featureOfItem(it) !== featureFilter) return false;
+      if (labelFilter !== "all" && !(it.labels ?? []).includes(labelFilter)) return false;
       if (q) {
-        const hay = `#${it.number} ${it.title} ${it.description ?? ""}`.toLowerCase();
+        const hay = `#${it.number} ${it.title} ${it.description ?? ""} ${(it.labels ?? []).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [items, sprintFilter, featureFilter, search, featureOfItem, showDone]);
+  }, [items, sprintFilter, featureFilter, labelFilter, search, featureOfItem, showDone]);
 
   const visibleStories = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -374,18 +384,26 @@ export function Board() {
     const isRunning = activeRun && (activeRun.status === "running" || activeRun.status === "starting");
     const isPaused = activeRun?.status === "paused";
     const drag = dnd.itemProps(dragBucket, it.number);
+    const isBug = it.type === "bug";
+    const openBlockers = (it.blockedBy ?? []).filter((b) => {
+      const target = byNum.get(b);
+      return target && target.status !== "done";
+    });
 
     return (
       <div
         key={it.number}
         draggable={drag.draggable}
-        className={`board-card ${drag.className}`}
+        className={`board-card${isBug ? " board-card-bug" : ""} ${drag.className}`}
         onDragStart={drag.onDragStart}
         onDragEnd={drag.onDragEnd}
         onClick={(e) => openCard(e, it)}
       >
         <div className="row tight">
-          <i className="fa-solid fa-clipboard-check task-icon" aria-hidden="true" />
+          <i
+            className={`fa-solid ${isBug ? "fa-bug bug-icon" : "fa-clipboard-check task-icon"}`}
+            aria-hidden="true"
+          />
           <span className="small mono muted">{it.number}</span>
           <button type="button" className="card-title-btn grow" onClick={() => setSelected(it)}>
             {it.title}
@@ -393,6 +411,17 @@ export function Board() {
         </div>
         <div className="row wrap tight">
           <span className={priorityBadge(it.priority)}>{it.priority}</span>
+          {openBlockers.length > 0 && (
+            <span className="badge err" title={`Blocked by #${openBlockers.join(", #")}`}>
+              <i className="fa-solid fa-ban" aria-hidden="true" /> Blocked #{openBlockers[0]}
+              {openBlockers.length > 1 ? ` +${openBlockers.length - 1}` : ""}
+            </span>
+          )}
+          {(it.labels ?? []).map((l) => (
+            <span key={l} className="badge info">
+              {l}
+            </span>
+          ))}
           {repos.map((r) => (
             <span key={r} className="badge accent">
               {r}
@@ -726,6 +755,12 @@ export function Board() {
             <i className="fa-solid fa-plus" aria-hidden="true" /> New Story
           </button>
           <button
+            className="btn sm"
+            onClick={() => setCreateTarget({ type: "bug", parentNumber: featureFilter ?? 0 })}
+          >
+            <i className="fa-solid fa-bug bug-icon" aria-hidden="true" /> New Bug
+          </button>
+          <button
             className="btn primary sm"
             onClick={() => setCreateTarget({ type: "task", parentNumber: featureFilter ?? 0 })}
           >
@@ -759,6 +794,20 @@ export function Board() {
             </option>
           ))}
         </select>
+        {allLabels.length > 0 && (
+          <select
+            aria-label="Filter by tag"
+            value={labelFilter}
+            onChange={(e) => setLabelFilter(e.target.value)}
+          >
+            <option value="all">All tags</option>
+            {allLabels.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        )}
         <input
           className="search"
           type="search"
@@ -908,7 +957,7 @@ function NewWorkItemModal({
         type: itemType,
         title,
         description,
-        acceptanceCriteria: itemType === "task" ? acceptanceCriteria : "",
+        acceptanceCriteria: itemType === "task" || itemType === "bug" ? acceptanceCriteria : "",
         priority,
         parentNumber: itemType === "feature" ? 0 : parentNumber ? Number(parentNumber) : 0,
         sprintId: itemType === "feature" ? "" : sprintId,
@@ -953,6 +1002,13 @@ function NewWorkItemModal({
             >
               Task
             </button>
+            <button
+              type="button"
+              className={itemType === "bug" ? "on" : ""}
+              onClick={() => setItemType("bug")}
+            >
+              Bug
+            </button>
           </div>
           <button type="button" className="btn ghost sm icon" onClick={onClose} aria-label="Close">
             <i className="fa-solid fa-xmark" aria-hidden="true" />
@@ -968,7 +1024,7 @@ function NewWorkItemModal({
           Description
           <textarea rows={5} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
-        {itemType === "task" && (
+        {(itemType === "task" || itemType === "bug") && (
           <label>
             Acceptance Criteria
             <textarea rows={3} value={acceptanceCriteria} onChange={(e) => setAcceptanceCriteria(e.target.value)} />

@@ -145,6 +145,12 @@
   border-color: var(--accent-edge);
   border-left-color: var(--warn);
 }
+.board-card-bug {
+  border-left-color: var(--err);
+}
+.board-card-bug:hover {
+  border-left-color: var(--err);
+}
 .board-card.dragging {
   opacity: 0.45;
   cursor: grabbing;
@@ -157,6 +163,9 @@
 }
 .task-icon {
   color: var(--warn);
+}
+.bug-icon {
+  color: var(--err);
 }
 .card-title-btn {
   background: none;
@@ -190,6 +199,9 @@
 }
 .wi-head-task {
   border-left-color: var(--warn);
+}
+.wi-head-bug {
+  border-left-color: var(--err);
 }
 .wi-title-input {
   width: 100%;
@@ -367,6 +379,35 @@
   flex-direction: column;
   gap: 2px;
   font-size: 13px;
+}
+.md-body {
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.md-p {
+  margin: 0;
+}
+.md-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.md-check {
+  list-style: none;
+  margin-left: -20px;
+}
+.blocker-select {
+  min-width: 0;
+  flex: 1;
 }
 .modal-form {
   display: flex;

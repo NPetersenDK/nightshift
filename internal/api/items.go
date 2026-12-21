@@ -65,6 +65,8 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		Status             string   `json:"status"`
 		Priority           string   `json:"priority"`
 		Repos              []string `json:"repos"`
+		Labels             []string `json:"labels"`
+		BlockedBy          []int64  `json:"blockedBy"`
 		KeepOpen           bool     `json:"keepOpen"`
 		AssigneeSub        string   `json:"assigneeSub"`
 		AssigneeName       string   `json:"assigneeName"`
@@ -79,7 +81,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Type {
-	case store.ItemTypeFeature, store.ItemTypeStory, store.ItemTypeTask:
+	case store.ItemTypeFeature, store.ItemTypeStory, store.ItemTypeTask, store.ItemTypeBug:
 	default:
 		req.Type = store.ItemTypeTask
 	}
@@ -113,6 +115,8 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		Priority:           req.Priority,
 		Position:           num * 100,
 		Repos:              req.Repos,
+		Labels:             req.Labels,
+		BlockedBy:          req.BlockedBy,
 		KeepOpen:           req.KeepOpen,
 		AssigneeSub:        req.AssigneeSub,
 		AssigneeName:       req.AssigneeName,
@@ -164,6 +168,8 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 		ParentNumber       *int64    `json:"parentNumber"`
 		SprintID           *string   `json:"sprintId"`
 		Repos              *[]string `json:"repos"`
+		Labels             *[]string `json:"labels"`
+		BlockedBy          *[]int64  `json:"blockedBy"`
 		KeepOpen           *bool     `json:"keepOpen"`
 		AssigneeSub        *string   `json:"assigneeSub"`
 		AssigneeName       *string   `json:"assigneeName"`
@@ -235,6 +241,20 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 	if req.Repos != nil {
 		it.Repos = *req.Repos
 		changes = append(changes, "repositories updated")
+	}
+	if req.Labels != nil {
+		it.Labels = *req.Labels
+		changes = append(changes, "tags updated")
+	}
+	if req.BlockedBy != nil {
+		var clean []int64
+		for _, b := range *req.BlockedBy {
+			if b > 0 && b != it.Number {
+				clean = append(clean, b)
+			}
+		}
+		it.BlockedBy = clean
+		changes = append(changes, "dependencies updated")
 	}
 	if req.KeepOpen != nil {
 		if *req.KeepOpen != it.KeepOpen {

@@ -770,6 +770,8 @@ type itemEntity struct {
 	Priority           string `json:"Priority"`
 	Position           int64  `json:"Position"`
 	ReposJSON          string `json:"ReposJSON"`
+	LabelsJSON         string `json:"LabelsJSON"`
+	BlockedByJSON      string `json:"BlockedByJSON"`
 	KeepOpen           bool   `json:"KeepOpen"`
 	AssigneeSub        string `json:"AssigneeSub"`
 	AssigneeName       string `json:"AssigneeName"`
@@ -801,6 +803,8 @@ func (e itemEntity) toModel() *WorkItem {
 		Priority:           e.Priority,
 		Position:           e.Position,
 		Repos:              unmarshalJSON[[]string](e.ReposJSON),
+		Labels:             unmarshalJSON[[]string](e.LabelsJSON),
+		BlockedBy:          unmarshalJSON[[]int64](e.BlockedByJSON),
 		KeepOpen:           e.KeepOpen,
 		AssigneeSub:        e.AssigneeSub,
 		AssigneeName:       e.AssigneeName,
@@ -842,6 +846,8 @@ func itemToEntity(it *WorkItem) itemEntity {
 		Priority:           it.Priority,
 		Position:           it.Position,
 		ReposJSON:          mustJSON(it.Repos),
+		LabelsJSON:         mustJSON(it.Labels),
+		BlockedByJSON:      mustJSON(it.BlockedBy),
 		KeepOpen:           it.KeepOpen,
 		AssigneeSub:        it.AssigneeSub,
 		AssigneeName:       it.AssigneeName,

@@ -1,6 +1,6 @@
 export type GlobalRole = "admin" | "member";
 export type AgentProvider = "claude" | "copilot" | "antigravity";
-export type ItemType = "feature" | "story" | "task";
+export type ItemType = "feature" | "story" | "task" | "bug";
 export type ItemStatus = "start" | "in_progress" | "done";
 export type ItemPriority = "low" | "medium" | "high" | "critical";
 export type SprintStatus = "planned" | "active" | "completed";
@@ -128,6 +128,8 @@ export interface WorkItem {
   priority: ItemPriority;
   position: number;
   repos?: string[];
+  labels?: string[];
+  blockedBy?: number[];
   keepOpen?: boolean;
   assigneeSub?: string;
   assigneeName?: string;

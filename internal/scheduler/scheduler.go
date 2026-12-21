@@ -91,8 +91,16 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if err != nil {
 			continue
 		}
+		byNum := make(map[int64]*store.WorkItem, len(items))
 		for _, it := range items {
-			if it.Type == store.ItemTypeTask && it.Status == store.StatusStart && it.QueuedForAuto && it.QueuedBySub != "" && it.ActiveRunID == "" {
+			byNum[it.Number] = it
+		}
+		for _, it := range items {
+			if (it.Type == store.ItemTypeTask || it.Type == store.ItemTypeBug) &&
+				it.Status == store.StatusStart && it.QueuedForAuto && it.QueuedBySub != "" && it.ActiveRunID == "" {
+				if len(store.OpenBlockers(it, byNum)) > 0 {
+					continue
+				}
 				byUser[it.QueuedBySub] = append(byUser[it.QueuedBySub], it)
 			}
 		}

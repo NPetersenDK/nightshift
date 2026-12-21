@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useConfirm } from "../design/Confirm";
 import { Modal } from "../design/Modal";
+import { Markdown, toggleMarkdownCheckbox } from "./Markdown";
 import type { ActivityEvent, AgentProvider, ItemPriority, ItemStatus, ItemType, Run, Sprint, TeamMember, WorkItem } from "../types";
+
+const PRESET_LABELS = ["bug", "frontend", "backend", "infra", "ui", "docs", "good-first-issue"];
 
 const AGENT_LABELS: Record<AgentProvider, string> = {
   claude: "Claude Code",
@@ -16,6 +19,8 @@ function typeMeta(type: ItemType): { label: string; icon: string; iconCls: strin
       return { label: "FEATURE", icon: "fa-solid fa-trophy", iconCls: "feature-icon", headCls: "wi-head-feature" };
     case "story":
       return { label: "USER STORY", icon: "fa-solid fa-book-open", iconCls: "story-icon", headCls: "wi-head-story" };
+    case "bug":
+      return { label: "BUG", icon: "fa-solid fa-bug", iconCls: "bug-icon", headCls: "wi-head-bug" };
     default:
       return { label: "TASK", icon: "fa-solid fa-clipboard-check", iconCls: "task-icon", headCls: "wi-head-task" };
   }
@@ -68,6 +73,12 @@ export function WorkItemModal({
   const [assigneeSub, setAssigneeSub] = useState(item.assigneeSub ?? "");
   const [keepOpen, setKeepOpen] = useState(Boolean(item.keepOpen));
   const [selRepos, setSelRepos] = useState<string[]>(item.repos ?? []);
+  const [labels, setLabels] = useState<string[]>(item.labels ?? []);
+  const [newLabel, setNewLabel] = useState("");
+  const [blockedBy, setBlockedBy] = useState<number[]>(item.blockedBy ?? []);
+  const [blockerPick, setBlockerPick] = useState("");
+  const [descMode, setDescMode] = useState<"edit" | "preview">("edit");
+  const [acMode, setAcMode] = useState<"edit" | "preview">("edit");
   const [noteText, setNoteText] = useState("");
   const [notes, setNotes] = useState(item.notes ?? []);
   const [bottomTab, setBottomTab] = useState<"discussion" | "history" | "prompt">("discussion");
@@ -97,6 +108,8 @@ export function WorkItemModal({
     setAssigneeSub(item.assigneeSub ?? "");
     setKeepOpen(Boolean(item.keepOpen));
     setSelRepos(item.repos ?? []);
+    setLabels(item.labels ?? []);
+    setBlockedBy(item.blockedBy ?? []);
     setNotes(item.notes ?? []);
     setNoteText("");
     setErr(null);
@@ -142,9 +155,15 @@ export function WorkItemModal({
   }, [item.activeRunId]);
 
   const meta = typeMeta(item.type);
-  const isTask = item.type === "task";
+  const isTask = item.type === "task" || item.type === "bug";
   const isFeature = item.type === "feature";
   const isRunning = run && (run.status === "running" || run.status === "starting");
+  const openBlockers = blockedBy
+    .map((n) => allItems.find((i) => i.number === n))
+    .filter((i): i is WorkItem => Boolean(i && i.status !== "done"));
+  const blockerCandidates = allItems.filter(
+    (i) => i.number !== item.number && !blockedBy.includes(i.number)
+  );
 
   const parentItem = item.parentNumber ? allItems.find((i) => i.number === item.parentNumber) : undefined;
   const childItems = allItems.filter((i) => i.parentNumber === item.number);
@@ -181,6 +200,8 @@ export function WorkItemModal({
         assigneeName: assigned?.userName || assigned?.pendingIdentifier || "",
         keepOpen: isFeature ? keepOpen : false,
         repos: selRepos,
+        labels,
+        blockedBy,
       });
       onChanged();
       onClose();
@@ -399,28 +420,111 @@ export function WorkItemModal({
         </div>
 
         {err && <div className="alert err">{err}</div>}
+        {openBlockers.length > 0 && (
+          <div className="alert warn">
+            Waiting on {openBlockers.map((b) => `#${b.number} ${b.title}`).join(", ")}. Auto-queue will wait until all blockers are Done.
+          </div>
+        )}
 
         <div className="wi-body">
           <div className="wi-main">
-            <label>
-              Description
-              <textarea
-                rows={7}
-                placeholder="Add description..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-            {!isFeature && (
-              <label>
-                Acceptance Criteria
+            <div className="wi-group">
+              <div className="row between wrap">
+                <span className="wi-label">Description</span>
+                <div className="row tight">
+                  {descMode === "edit" && (
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={() => setDescription((d) => (d ? `${d}\n- [ ] ` : "- [ ] "))}
+                    >
+                      <i className="fa-solid fa-square-check" aria-hidden="true" /> + Checklist
+                    </button>
+                  )}
+                  <div className="segmented sm">
+                    <button
+                      type="button"
+                      className={descMode === "edit" ? "on" : ""}
+                      onClick={() => setDescMode("edit")}
+                    >
+                      Write
+                    </button>
+                    <button
+                      type="button"
+                      className={descMode === "preview" ? "on" : ""}
+                      onClick={() => setDescMode("preview")}
+                    >
+                      Preview
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {descMode === "edit" ? (
                 <textarea
-                  rows={4}
-                  placeholder="Add acceptance criteria..."
-                  value={ac}
-                  onChange={(e) => setAc(e.target.value)}
+                  rows={7}
+                  placeholder="Supports **bold**, `code`, links, and - [ ] checklists..."
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
                 />
-              </label>
+              ) : (
+                <Markdown
+                  text={description}
+                  empty="No description yet."
+                  onToggleCheck={(idx, checked) =>
+                    setDescription((prev) => toggleMarkdownCheckbox(prev, idx, checked))
+                  }
+                />
+              )}
+            </div>
+            {!isFeature && (
+              <div className="wi-group">
+                <div className="row between wrap">
+                  <span className="wi-label">Acceptance Criteria</span>
+                  <div className="row tight">
+                    {acMode === "edit" && (
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        onClick={() => setAc((d) => (d ? `${d}\n- [ ] ` : "- [ ] "))}
+                      >
+                        <i className="fa-solid fa-square-check" aria-hidden="true" /> + Checklist
+                      </button>
+                    )}
+                    <div className="segmented sm">
+                      <button
+                        type="button"
+                        className={acMode === "edit" ? "on" : ""}
+                        onClick={() => setAcMode("edit")}
+                      >
+                        Write
+                      </button>
+                      <button
+                        type="button"
+                        className={acMode === "preview" ? "on" : ""}
+                        onClick={() => setAcMode("preview")}
+                      >
+                        Preview
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                {acMode === "edit" ? (
+                  <textarea
+                    rows={4}
+                    placeholder="- [ ] Works on mobile and desktop..."
+                    value={ac}
+                    onChange={(e) => setAc(e.target.value)}
+                  />
+                ) : (
+                  <Markdown
+                    text={ac}
+                    empty="No acceptance criteria yet."
+                    onToggleCheck={(idx, checked) =>
+                      setAc((prev) => toggleMarkdownCheckbox(prev, idx, checked))
+                    }
+                  />
+                )}
+              </div>
             )}
 
             {activity.length > 0 && (
@@ -499,7 +603,7 @@ export function WorkItemModal({
                             <strong>{n.author}</strong>
                             <span>{new Date(n.createdAt).toLocaleString()}</span>
                           </div>
-                          <p>{n.text}</p>
+                          <Markdown text={n.text} />
                         </div>
                       ))}
                     </div>
@@ -553,6 +657,56 @@ export function WorkItemModal({
           </div>
 
           <div className="wi-side">
+            <div className="wi-group">
+              <span className="wi-label">Tags</span>
+              <div className="wi-section">
+                <div className="chips">
+                  {Array.from(new Set([...PRESET_LABELS, ...labels])).map((lbl) => {
+                    const on = labels.includes(lbl);
+                    return (
+                      <button
+                        type="button"
+                        key={lbl}
+                        className={`chip${on ? " on" : ""}`}
+                        onClick={() =>
+                          setLabels((prev) => (on ? prev.filter((x) => x !== lbl) : [...prev, lbl]))
+                        }
+                      >
+                        {lbl}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="row tight">
+                  <input
+                    className="grow"
+                    placeholder="Add custom tag..."
+                    value={newLabel}
+                    onChange={(e) => setNewLabel(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const tag = newLabel.trim().toLowerCase();
+                        if (tag && !labels.includes(tag)) setLabels((prev) => [...prev, tag]);
+                        setNewLabel("");
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn nowrap"
+                    onClick={() => {
+                      const tag = newLabel.trim().toLowerCase();
+                      if (tag && !labels.includes(tag)) setLabels((prev) => [...prev, tag]);
+                      setNewLabel("");
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="wi-group">
               <span className="wi-label">Repositories</span>
               <div className="wi-section">
@@ -662,6 +816,64 @@ export function WorkItemModal({
                 {isTask && !parentItem && (
                   <p className="wi-muted">No parent item linked.</p>
                 )}
+                <div className="stack tight">
+                  <span className="wi-muted">Blocked by ({blockedBy.length})</span>
+                  {blockedBy.map((bNum) => {
+                    const bItem = allItems.find((i) => i.number === bNum);
+                    return (
+                      <div key={bNum} className="row tight">
+                        <button
+                          type="button"
+                          className="item grow"
+                          onClick={() => bItem && onSelectItem(bItem)}
+                        >
+                          <span className="mono small">#{bNum}</span>
+                          <span className="truncate grow">{bItem?.title ?? "Unknown item"}</span>
+                          {bItem && (
+                            <span className={`badge ${bItem.status === "done" ? "ok" : "err"}`}>
+                              {bItem.status.replace("_", " ")}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn ghost sm icon"
+                          aria-label={`Remove blocker #${bNum}`}
+                          onClick={() => setBlockedBy((prev) => prev.filter((x) => x !== bNum))}
+                        >
+                          <i className="fa-solid fa-xmark" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <div className="row tight">
+                    <select
+                      className="blocker-select"
+                      aria-label="Add blocker"
+                      value={blockerPick}
+                      onChange={(e) => setBlockerPick(e.target.value)}
+                    >
+                      <option value="">Select blocking item...</option>
+                      {blockerCandidates.map((c) => (
+                        <option key={c.number} value={c.number}>
+                          #{c.number} [{c.type}] {c.title}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn nowrap"
+                      disabled={!blockerPick}
+                      onClick={() => {
+                        const n = Number(blockerPick);
+                        if (n && !blockedBy.includes(n)) setBlockedBy((prev) => [...prev, n]);
+                        setBlockerPick("");
+                      }}
+                    >
+                      Block
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

@@ -180,6 +180,23 @@ func AppendHistory(item *WorkItem, actor, action, detail string) {
 	}
 }
 
+// OpenBlockers returns blocker item numbers that are not yet done.
+func OpenBlockers(item *WorkItem, byNum map[int64]*WorkItem) []int64 {
+	if item == nil || len(item.BlockedBy) == 0 {
+		return nil
+	}
+	var open []int64
+	for _, b := range item.BlockedBy {
+		if b == item.Number {
+			continue
+		}
+		if blk, ok := byNum[b]; ok && blk.Status != StatusDone {
+			open = append(open, b)
+		}
+	}
+	return open
+}
+
 // MergePRLinks appends distinct PR URLs preserving order.
 func MergePRLinks(existing, added []string) []string {
 	out := append([]string(nil), existing...)

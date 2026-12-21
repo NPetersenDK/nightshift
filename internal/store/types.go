@@ -7,6 +7,7 @@ const (
 	ItemTypeFeature = "feature"
 	ItemTypeStory   = "story"
 	ItemTypeTask    = "task"
+	ItemTypeBug     = "bug"
 )
 
 // Work item board statuses.
@@ -243,6 +244,8 @@ type WorkItem struct {
 	Priority           string         `json:"priority"`
 	Position           int64          `json:"position"`
 	Repos              []string       `json:"repos,omitempty"`
+	Labels             []string       `json:"labels,omitempty"`
+	BlockedBy          []int64        `json:"blockedBy,omitempty"`
 	KeepOpen           bool           `json:"keepOpen,omitempty"`
 	AssigneeSub        string         `json:"assigneeSub,omitempty"`
 	AssigneeName       string         `json:"assigneeName,omitempty"`
