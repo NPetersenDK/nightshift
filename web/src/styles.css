@@ -217,6 +217,26 @@
   padding: 5px 10px;
   font-size: 13px;
 }
+.wi-head-actions > .btn,
+.wi-head-actions > select.wi-agent-select,
+.wi-head-actions > input.wi-model-input:not([type=checkbox]) {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13px;
+  line-height: 30px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wi-head-actions > input.wi-model-input:not([type=checkbox]) {
+  display: block;
+}
+.wi-head-actions > .btn.icon {
+  justify-content: center;
+  padding: 0;
+}
 .wi-meta {
   display: flex;
   flex-wrap: wrap;

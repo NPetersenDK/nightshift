@@ -288,7 +288,7 @@ export function WorkItemModal({
                 </span>
               )}
             </div>
-            <div className="row tight wrap">
+            <div className="toolbar tight wi-head-actions">
               {isTask && aiEnabled && onStart && onQueue && onStop && (
                 isRunning ? (
                   <button type="button" className="btn danger sm" onClick={() => void handleStop(run.runId)}>
