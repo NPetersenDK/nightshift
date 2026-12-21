@@ -330,6 +330,8 @@ func (k *K8sRuntime) RunUsageProbe(ctx context.Context, userSub, claudeToken str
 		"app.kubernetes.io/managed-by": "nightshift",
 	}
 
+	runAsNonRoot := true
+	allowPrivEsc := false
 	job := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{Name: jobName, Namespace: ns, Labels: labels},
 		Spec: batchv1.JobSpec{
@@ -343,6 +345,12 @@ func (k *K8sRuntime) RunUsageProbe(ctx context.Context, userSub, claudeToken str
 					RestartPolicy:      corev1.RestartPolicyNever,
 					ServiceAccountName: k.cfg.K8sAgentServiceAccount,
 					ImagePullSecrets:   k.imagePullSecrets(),
+					SecurityContext: &corev1.PodSecurityContext{
+						RunAsNonRoot: &runAsNonRoot,
+						SeccompProfile: &corev1.SeccompProfile{
+							Type: corev1.SeccompProfileTypeRuntimeDefault,
+						},
+					},
 					Containers: []corev1.Container{{
 						Name:            "usage",
 						Image:           k.cfg.AgentImage,
@@ -350,6 +358,12 @@ func (k *K8sRuntime) RunUsageProbe(ctx context.Context, userSub, claudeToken str
 						Command:         []string{"nightshift", "agent-usage"},
 						Env: []corev1.EnvVar{
 							{Name: "CLAUDE_CODE_OAUTH_TOKEN", ValueFrom: k.secretRef(secName, "claude-token")},
+						},
+						SecurityContext: &corev1.SecurityContext{
+							AllowPrivilegeEscalation: &allowPrivEsc,
+							Capabilities: &corev1.Capabilities{
+								Drop: []corev1.Capability{"ALL"},
+							},
 						},
 					}},
 				},
@@ -383,9 +397,13 @@ func (k *K8sRuntime) RunUsageProbe(ctx context.Context, userSub, claudeToken str
 	if _, err := k.client.CoreV1().Secrets(ns).Create(ctx, secret, metav1.CreateOptions{}); err != nil {
 		return nil, err
 	}
-	unsuspend := false
-	createdJob.Spec.Suspend = &unsuspend
-	if _, err := k.client.BatchV1().Jobs(ns).Update(ctx, createdJob, metav1.UpdateOptions{}); err != nil {
+	if _, err := k.client.BatchV1().Jobs(ns).Patch(
+		ctx,
+		createdJob.Name,
+		types.MergePatchType,
+		[]byte(`{"spec":{"suspend":false}}`),
+		metav1.PatchOptions{},
+	); err != nil {
 		return nil, err
 	}
 
