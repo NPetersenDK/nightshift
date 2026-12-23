@@ -11,26 +11,30 @@ import (
 
 // MemoryStore is a thread-safe in-memory Store used in unit tests and zero-dependency dev runs.
 type MemoryStore struct {
-	mu      sync.RWMutex
-	users   map[string]*User
-	teams   map[string]*Team
-	members map[string]map[string]*TeamMember // teamID -> memberKey -> member
-	sprints map[string]map[string]*Sprint     // teamID -> sprintID -> sprint
-	items   map[string]map[int64]*WorkItem    // teamID -> number -> item
-	runs    map[string]map[string]*Run        // teamID -> runID -> run
-	apiKeys map[string]*APIKey
+	mu          sync.RWMutex
+	users       map[string]*User
+	teams       map[string]*Team
+	members     map[string]map[string]*TeamMember        // teamID -> memberKey -> member
+	sprints     map[string]map[string]*Sprint            // teamID -> sprintID -> sprint
+	items       map[string]map[int64]*WorkItem           // teamID -> number -> item
+	runs        map[string]map[string]*Run               // teamID -> runID -> run
+	apiKeys     map[string]*APIKey
+	whiteboards map[string]map[string]*Whiteboard        // teamID -> boardID -> whiteboard
+	wbElements  map[string]map[string]*WhiteboardElement // teamID -> boardID_elemID -> element
 }
 
 // NewMemoryStore creates an empty MemoryStore.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
-		users:   make(map[string]*User),
-		teams:   make(map[string]*Team),
-		members: make(map[string]map[string]*TeamMember),
-		sprints: make(map[string]map[string]*Sprint),
-		items:   make(map[string]map[int64]*WorkItem),
-		runs:    make(map[string]map[string]*Run),
-		apiKeys: make(map[string]*APIKey),
+		users:       make(map[string]*User),
+		teams:       make(map[string]*Team),
+		members:     make(map[string]map[string]*TeamMember),
+		sprints:     make(map[string]map[string]*Sprint),
+		items:       make(map[string]map[int64]*WorkItem),
+		runs:        make(map[string]map[string]*Run),
+		apiKeys:     make(map[string]*APIKey),
+		whiteboards: make(map[string]map[string]*Whiteboard),
+		wbElements:  make(map[string]map[string]*WhiteboardElement),
 	}
 }
 
@@ -121,6 +125,22 @@ func cloneAPIKey(k *APIKey) *APIKey {
 		lt := *k.LastUsedAt
 		cp.LastUsedAt = &lt
 	}
+	return &cp
+}
+
+func cloneWhiteboard(wb *Whiteboard) *Whiteboard {
+	if wb == nil {
+		return nil
+	}
+	cp := *wb
+	return &cp
+}
+
+func cloneWhiteboardElement(el *WhiteboardElement) *WhiteboardElement {
+	if el == nil {
+		return nil
+	}
+	cp := *el
 	return &cp
 }
 
@@ -247,6 +267,8 @@ func (m *MemoryStore) DeleteTeam(_ context.Context, teamID string) error {
 	delete(m.sprints, teamID)
 	delete(m.items, teamID)
 	delete(m.runs, teamID)
+	delete(m.whiteboards, teamID)
+	delete(m.wbElements, teamID)
 	return nil
 }
 
@@ -655,4 +677,164 @@ func (m *MemoryStore) TouchAPIKey(_ context.Context, keyID string, t time.Time) 
 	}
 	k.LastUsedAt = &t
 	return nil
+}
+
+// --- Whiteboards ---
+
+func (m *MemoryStore) CreateWhiteboard(_ context.Context, wb *Whiteboard) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().UTC()
+	if wb.ID == "" {
+		wb.ID = NewID(6)
+	}
+	if wb.CreatedAt.IsZero() {
+		wb.CreatedAt = now
+	}
+	wb.UpdatedAt = now
+	if m.whiteboards[wb.TeamID] == nil {
+		m.whiteboards[wb.TeamID] = make(map[string]*Whiteboard)
+	}
+	m.whiteboards[wb.TeamID][wb.ID] = cloneWhiteboard(wb)
+	return nil
+}
+
+func (m *MemoryStore) UpdateWhiteboard(_ context.Context, wb *Whiteboard) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.whiteboards[wb.TeamID] == nil {
+		return ErrNotFound
+	}
+	existing, ok := m.whiteboards[wb.TeamID][wb.ID]
+	if !ok {
+		return ErrNotFound
+	}
+	wb.CreatedAt = existing.CreatedAt
+	wb.UpdatedAt = time.Now().UTC()
+	m.whiteboards[wb.TeamID][wb.ID] = cloneWhiteboard(wb)
+	return nil
+}
+
+func (m *MemoryStore) DeleteWhiteboard(_ context.Context, teamID, boardID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.whiteboards[teamID] == nil {
+		return ErrNotFound
+	}
+	if _, ok := m.whiteboards[teamID][boardID]; !ok {
+		return ErrNotFound
+	}
+	delete(m.whiteboards[teamID], boardID)
+	if elems := m.wbElements[teamID]; elems != nil {
+		for k, el := range elems {
+			if el.BoardID == boardID {
+				delete(elems, k)
+			}
+		}
+	}
+	return nil
+}
+
+func (m *MemoryStore) GetWhiteboard(_ context.Context, teamID, boardID string) (*Whiteboard, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	wb, ok := m.whiteboards[teamID][boardID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return cloneWhiteboard(wb), nil
+}
+
+func (m *MemoryStore) ListWhiteboards(_ context.Context, teamID string) ([]*Whiteboard, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	wbs := m.whiteboards[teamID]
+	out := make([]*Whiteboard, 0, len(wbs))
+	for _, wb := range wbs {
+		out = append(out, cloneWhiteboard(wb))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].UpdatedAt.Equal(out[j].UpdatedAt) {
+			return out[i].UpdatedAt.After(out[j].UpdatedAt)
+		}
+		return out[i].CreatedAt.After(out[j].CreatedAt)
+	})
+	return out, nil
+}
+
+func (m *MemoryStore) UpsertWhiteboardElement(_ context.Context, el *WhiteboardElement) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().UTC()
+	if el.ID == "" {
+		el.ID = NewID(6)
+	}
+	if el.Kind != WhiteboardKindGroup {
+		el.Kind = WhiteboardKindNote
+	}
+	el.Color = NormalizeWhiteboardColor(el.Color, el.Kind)
+	rk := WhiteboardElementRowKey(el.BoardID, el.ID)
+	if m.wbElements[el.TeamID] == nil {
+		m.wbElements[el.TeamID] = make(map[string]*WhiteboardElement)
+	}
+	if existing, ok := m.wbElements[el.TeamID][rk]; ok && !existing.CreatedAt.IsZero() {
+		el.CreatedAt = existing.CreatedAt
+	} else if el.CreatedAt.IsZero() {
+		el.CreatedAt = now
+	}
+	el.UpdatedAt = now
+	m.wbElements[el.TeamID][rk] = cloneWhiteboardElement(el)
+	if wb, ok := m.whiteboards[el.TeamID][el.BoardID]; ok {
+		wb.UpdatedAt = now
+	}
+	return nil
+}
+
+func (m *MemoryStore) GetWhiteboardElement(_ context.Context, teamID, boardID, elemID string) (*WhiteboardElement, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	el, ok := m.wbElements[teamID][WhiteboardElementRowKey(boardID, elemID)]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return cloneWhiteboardElement(el), nil
+}
+
+func (m *MemoryStore) DeleteWhiteboardElement(_ context.Context, teamID, boardID, elemID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rk := WhiteboardElementRowKey(boardID, elemID)
+	if m.wbElements[teamID] == nil {
+		return ErrNotFound
+	}
+	if _, ok := m.wbElements[teamID][rk]; !ok {
+		return ErrNotFound
+	}
+	delete(m.wbElements[teamID], rk)
+	if wb, ok := m.whiteboards[teamID][boardID]; ok {
+		wb.UpdatedAt = time.Now().UTC()
+	}
+	return nil
+}
+
+func (m *MemoryStore) ListWhiteboardElements(_ context.Context, teamID, boardID string) ([]*WhiteboardElement, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	elems := m.wbElements[teamID]
+	out := make([]*WhiteboardElement, 0)
+	for _, el := range elems {
+		if el.BoardID == boardID {
+			out = append(out, cloneWhiteboardElement(el))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ZIndex != out[j].ZIndex {
+			return out[i].ZIndex < out[j].ZIndex
+		}
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
 }

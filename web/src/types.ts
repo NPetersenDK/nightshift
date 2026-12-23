@@ -213,3 +213,77 @@ export interface APIKey {
   lastUsedAt?: string;
   revoked: boolean;
 }
+
+export type WhiteboardElementKind = "note" | "group";
+export type WhiteboardColor = "amber" | "blue" | "green" | "purple" | "rose" | "slate";
+
+export interface Whiteboard {
+  id: string;
+  teamId: string;
+  name: string;
+  description?: string;
+  createdBySub?: string;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WhiteboardElement {
+  id: string;
+  teamId: string;
+  boardId: string;
+  kind: WhiteboardElementKind;
+  groupId?: string;
+  title: string;
+  body?: string;
+  color: WhiteboardColor;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  zIndex: number;
+  linkedItemNumber?: number;
+  linkedItemType?: ItemType;
+  createdBySub?: string;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WhiteboardElementPatch {
+  id: string;
+  title?: string;
+  body?: string;
+  color?: WhiteboardColor;
+  groupId?: string;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  zIndex?: number;
+}
+
+export interface ConvertWhiteboardItemSpec {
+  sourceElementId?: string;
+  type: ItemType;
+  parentNumber?: number;
+  sprintId?: string;
+  title: string;
+  description?: string;
+  acceptanceCriteria?: string;
+  priority: ItemPriority;
+  keepOpen?: boolean;
+  repos?: string[];
+  labels?: string[];
+}
+
+export interface ConvertWhiteboardRequest {
+  existingParentNumber?: number;
+  parent?: ConvertWhiteboardItemSpec;
+  children?: ConvertWhiteboardItemSpec[];
+}
+
+export interface ConvertWhiteboardResponse {
+  created: WorkItem[];
+  updatedElements: WhiteboardElement[];
+}

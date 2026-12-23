@@ -70,6 +70,22 @@ const (
 	TriggerResume    = "resume"
 )
 
+// Whiteboard element kinds.
+const (
+	WhiteboardKindNote  = "note"
+	WhiteboardKindGroup = "group"
+)
+
+// Whiteboard element color presets.
+const (
+	WhiteboardColorAmber  = "amber"
+	WhiteboardColorBlue   = "blue"
+	WhiteboardColorGreen  = "green"
+	WhiteboardColorPurple = "purple"
+	WhiteboardColorRose   = "rose"
+	WhiteboardColorSlate  = "slate"
+)
+
 // UsageWindow represents a single Claude subscription usage window.
 type UsageWindow struct {
 	Name  string  `json:"name"`
@@ -303,4 +319,39 @@ type APIKey struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 	Revoked    bool       `json:"revoked"`
+}
+
+// Whiteboard is a brainstorming canvas belonging to a team.
+type Whiteboard struct {
+	ID            string    `json:"id"`
+	TeamID        string    `json:"teamId"`
+	Name          string    `json:"name"`
+	Description   string    `json:"description,omitempty"`
+	CreatedBySub  string    `json:"createdBySub,omitempty"`
+	CreatedByName string    `json:"createdByName,omitempty"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+}
+
+// WhiteboardElement is a sticky note or visual group frame on a Whiteboard.
+type WhiteboardElement struct {
+	ID               string    `json:"id"`
+	TeamID           string    `json:"teamId"`
+	BoardID          string    `json:"boardId"`
+	Kind             string    `json:"kind"` // "note" or "group"
+	GroupID          string    `json:"groupId,omitempty"`
+	Title            string    `json:"title"`
+	Body             string    `json:"body,omitempty"`
+	Color            string    `json:"color"`
+	X                float64   `json:"x"`
+	Y                float64   `json:"y"`
+	W                float64   `json:"w"`
+	H                float64   `json:"h"`
+	ZIndex           int64     `json:"zIndex"`
+	LinkedItemNumber int64     `json:"linkedItemNumber,omitempty"`
+	LinkedItemType   string    `json:"linkedItemType,omitempty"`
+	CreatedBySub     string    `json:"createdBySub,omitempty"`
+	CreatedByName    string    `json:"createdByName,omitempty"`
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
 }

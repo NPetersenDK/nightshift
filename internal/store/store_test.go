@@ -130,3 +130,61 @@ func TestResolveItemReposNearestWins(t *testing.T) {
 		t.Fatalf("expected [api], got %v", got)
 	}
 }
+
+func TestWhiteboardCRUDAndCascadeDelete(t *testing.T) {
+	ctx := context.Background()
+	s := NewMemoryStore()
+	if err := s.CreateTeam(ctx, &Team{ID: "t1", Name: "Team 1"}); err != nil {
+		t.Fatalf("CreateTeam: %v", err)
+	}
+
+	wb1 := &Whiteboard{TeamID: "t1", Name: "Q1 Ideas", Description: "Roadmap session"}
+	if err := s.CreateWhiteboard(ctx, wb1); err != nil {
+		t.Fatalf("CreateWhiteboard: %v", err)
+	}
+	if wb1.ID == "" {
+		t.Fatalf("expected generated whiteboard ID")
+	}
+	wb2 := &Whiteboard{TeamID: "t1", Name: "Tech Debt"}
+	if err := s.CreateWhiteboard(ctx, wb2); err != nil {
+		t.Fatalf("CreateWhiteboard 2: %v", err)
+	}
+
+	list, err := s.ListWhiteboards(ctx, "t1")
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ListWhiteboards unexpected: %+v %v", list, err)
+	}
+
+	grp := &WhiteboardElement{TeamID: "t1", BoardID: wb1.ID, Kind: WhiteboardKindGroup, Title: "Auth", X: 10, Y: 20, W: 400, H: 300}
+	if err := s.UpsertWhiteboardElement(ctx, grp); err != nil {
+		t.Fatalf("Upsert group: %v", err)
+	}
+	note := &WhiteboardElement{TeamID: "t1", BoardID: wb1.ID, Kind: WhiteboardKindNote, GroupID: grp.ID, Title: "Add SSO", X: 30, Y: 80, W: 240, H: 150}
+	if err := s.UpsertWhiteboardElement(ctx, note); err != nil {
+		t.Fatalf("Upsert note: %v", err)
+	}
+
+	elems, err := s.ListWhiteboardElements(ctx, "t1", wb1.ID)
+	if err != nil || len(elems) != 2 {
+		t.Fatalf("expected 2 elements on wb1, got %d (%v)", len(elems), err)
+	}
+
+	// Deleting wb1 must also delete its elements.
+	if err := s.DeleteWhiteboard(ctx, "t1", wb1.ID); err != nil {
+		t.Fatalf("DeleteWhiteboard: %v", err)
+	}
+	elemsAfter, err := s.ListWhiteboardElements(ctx, "t1", wb1.ID)
+	if err != nil || len(elemsAfter) != 0 {
+		t.Fatalf("expected 0 elements after DeleteWhiteboard, got %d", len(elemsAfter))
+	}
+
+	// Deleting team must clean up remaining whiteboards and elements.
+	_ = s.UpsertWhiteboardElement(ctx, &WhiteboardElement{TeamID: "t1", BoardID: wb2.ID, Kind: WhiteboardKindNote, Title: "Refactor"})
+	if err := s.DeleteTeam(ctx, "t1"); err != nil {
+		t.Fatalf("DeleteTeam: %v", err)
+	}
+	wbsAfter, _ := s.ListWhiteboards(ctx, "t1")
+	if len(wbsAfter) != 0 {
+		t.Fatalf("expected 0 whiteboards after DeleteTeam, got %d", len(wbsAfter))
+	}
+}

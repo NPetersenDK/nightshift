@@ -66,6 +66,18 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/teams/{teamId}/items/{num}", s.requireTeamAccess(s.handleDeleteItem))
 	mux.Handle("POST /api/teams/{teamId}/items/{num}/notes", s.requireTeamAccess(s.handleAddNote))
 
+	// Whiteboards
+	mux.Handle("GET /api/teams/{teamId}/whiteboards", s.requireTeamAccess(s.handleListWhiteboards))
+	mux.Handle("POST /api/teams/{teamId}/whiteboards", s.requireTeamAccess(s.handleCreateWhiteboard))
+	mux.Handle("PATCH /api/teams/{teamId}/whiteboards/{boardId}", s.requireTeamAccess(s.handleUpdateWhiteboard))
+	mux.Handle("DELETE /api/teams/{teamId}/whiteboards/{boardId}", s.requireTeamAccess(s.handleDeleteWhiteboard))
+	mux.Handle("GET /api/teams/{teamId}/whiteboards/{boardId}/elements", s.requireTeamAccess(s.handleListWhiteboardElements))
+	mux.Handle("POST /api/teams/{teamId}/whiteboards/{boardId}/elements", s.requireTeamAccess(s.handleCreateWhiteboardElement))
+	mux.Handle("PATCH /api/teams/{teamId}/whiteboards/{boardId}/elements", s.requireTeamAccess(s.handleBatchUpdateWhiteboardElements))
+	mux.Handle("PATCH /api/teams/{teamId}/whiteboards/{boardId}/elements/{elemId}", s.requireTeamAccess(s.handleUpdateWhiteboardElement))
+	mux.Handle("DELETE /api/teams/{teamId}/whiteboards/{boardId}/elements/{elemId}", s.requireTeamAccess(s.handleDeleteWhiteboardElement))
+	mux.Handle("POST /api/teams/{teamId}/whiteboards/{boardId}/convert", s.requireTeamAccess(s.handleConvertWhiteboard))
+
 	// Runs & SSE
 	mux.Handle("GET /api/teams/{teamId}/items/{num}/prompt", s.requireTeamAccess(s.handleItemPrompt))
 	mux.Handle("POST /api/teams/{teamId}/items/{num}/start", s.requireTeamAccess(s.handleStartItem))

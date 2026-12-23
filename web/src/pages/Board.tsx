@@ -115,7 +115,13 @@ export function Board() {
   useEffect(() => {
     if (!teamId) return;
     const es = new EventSource(`/api/teams/${encodeURIComponent(teamId)}/events`);
-    es.onmessage = () => {
+    es.onmessage = (e) => {
+      try {
+        const ev = JSON.parse(e.data) as { type?: string };
+        if (ev.type === "whiteboard_updated") return;
+      } catch {
+        // ignore parse errors
+      }
       void load();
       void refreshActiveRuns();
     };

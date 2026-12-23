@@ -93,12 +93,13 @@ type ActivityEvent struct {
 	Message   string    `json:"message"`
 }
 
-// TeamEvent notifies connected board SSE clients to refresh items/runs.
+// TeamEvent notifies connected board SSE clients to refresh items/runs/whiteboards.
 type TeamEvent struct {
-	Type       string    `json:"type"` // item_updated, item_created, item_deleted, run_updated, sprint_updated
+	Type       string    `json:"type"` // item_updated, item_created, item_deleted, run_updated, sprint_updated, whiteboard_updated
 	TeamID     string    `json:"teamId"`
 	ItemNumber int64     `json:"itemNumber,omitempty"`
 	RunID      string    `json:"runId,omitempty"`
+	BoardID    string    `json:"boardId,omitempty"`
 	Timestamp  time.Time `json:"timestamp"`
 }
 

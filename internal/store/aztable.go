@@ -20,13 +20,15 @@ import (
 // AzureTableStore persists Nightshift data in Azure Storage Account Tables.
 // Chat transcripts are never stored here; only execution metadata is persisted in Runs.
 type AzureTableStore struct {
-	users   *aztables.Client
-	teams   *aztables.Client
-	members *aztables.Client
-	sprints *aztables.Client
-	items   *aztables.Client
-	runs    *aztables.Client
-	apiKeys *aztables.Client
+	users       *aztables.Client
+	teams       *aztables.Client
+	members     *aztables.Client
+	sprints     *aztables.Client
+	items       *aztables.Client
+	runs        *aztables.Client
+	apiKeys     *aztables.Client
+	whiteboards *aztables.Client
+	wbElements  *aztables.Client
 }
 
 // NewAzureTableStore connects to Azure Table Storage (or Azurite) and ensures all tables exist.
@@ -81,6 +83,12 @@ func NewAzureTableStore(ctx context.Context, connStr, endpoint, prefix string) (
 		return nil, err
 	}
 	if s.apiKeys, err = ensure("APIKeys"); err != nil {
+		return nil, err
+	}
+	if s.whiteboards, err = ensure("Whiteboards"); err != nil {
+		return nil, err
+	}
+	if s.wbElements, err = ensure("WhiteboardElements"); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -435,7 +443,7 @@ func (s *AzureTableStore) DeleteTeam(ctx context.Context, teamID string) error {
 	if err := deleteEntity(ctx, s.teams, "team", teamID); err != nil {
 		return err
 	}
-	for _, c := range []*aztables.Client{s.members, s.sprints, s.items, s.runs} {
+	for _, c := range []*aztables.Client{s.members, s.sprints, s.items, s.runs, s.whiteboards, s.wbElements} {
 		filter := fmt.Sprintf("PartitionKey eq '%s'", escapeOData(teamID))
 		pager := c.NewListEntitiesPager(&aztables.ListEntitiesOptions{Filter: &filter})
 		for pager.More() {
@@ -1182,4 +1190,245 @@ func (s *AzureTableStore) TouchAPIKey(ctx context.Context, keyID string, t time.
 	}
 	k.LastUsedAt = &t
 	return upsertEntity(ctx, s.apiKeys, apiKeyToEntity(k))
+}
+
+// --- Whiteboards ---
+
+type whiteboardEntity struct {
+	aztables.Entity
+	Name          string `json:"Name"`
+	Description   string `json:"Description"`
+	CreatedBySub  string `json:"CreatedBySub"`
+	CreatedByName string `json:"CreatedByName"`
+	CreatedAt     string `json:"CreatedAt"`
+	UpdatedAt     string `json:"UpdatedAt"`
+}
+
+func (e whiteboardEntity) toModel() *Whiteboard {
+	wb := &Whiteboard{
+		ID:            e.RowKey,
+		TeamID:        e.PartitionKey,
+		Name:          e.Name,
+		Description:   e.Description,
+		CreatedBySub:  e.CreatedBySub,
+		CreatedByName: e.CreatedByName,
+	}
+	wb.CreatedAt, _ = time.Parse(time.RFC3339Nano, e.CreatedAt)
+	wb.UpdatedAt, _ = time.Parse(time.RFC3339Nano, e.UpdatedAt)
+	return wb
+}
+
+func whiteboardToEntity(wb *Whiteboard) whiteboardEntity {
+	return whiteboardEntity{
+		Entity:        aztables.Entity{PartitionKey: wb.TeamID, RowKey: wb.ID},
+		Name:          wb.Name,
+		Description:   wb.Description,
+		CreatedBySub:  wb.CreatedBySub,
+		CreatedByName: wb.CreatedByName,
+		CreatedAt:     wb.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt:     wb.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	}
+}
+
+func (s *AzureTableStore) CreateWhiteboard(ctx context.Context, wb *Whiteboard) error {
+	now := time.Now().UTC()
+	if wb.ID == "" {
+		wb.ID = NewID(6)
+	}
+	if wb.CreatedAt.IsZero() {
+		wb.CreatedAt = now
+	}
+	wb.UpdatedAt = now
+	return upsertEntity(ctx, s.whiteboards, whiteboardToEntity(wb))
+}
+
+func (s *AzureTableStore) UpdateWhiteboard(ctx context.Context, wb *Whiteboard) error {
+	existing, err := s.GetWhiteboard(ctx, wb.TeamID, wb.ID)
+	if err != nil {
+		return err
+	}
+	wb.CreatedAt = existing.CreatedAt
+	wb.UpdatedAt = time.Now().UTC()
+	return upsertEntity(ctx, s.whiteboards, whiteboardToEntity(wb))
+}
+
+func (s *AzureTableStore) DeleteWhiteboard(ctx context.Context, teamID, boardID string) error {
+	if err := deleteEntity(ctx, s.whiteboards, teamID, boardID); err != nil {
+		return err
+	}
+	filter := fmt.Sprintf("PartitionKey eq '%s' and BoardID eq '%s'", escapeOData(teamID), escapeOData(boardID))
+	pager := s.wbElements.NewListEntitiesPager(&aztables.ListEntitiesOptions{Filter: &filter})
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			break
+		}
+		for _, raw := range page.Entities {
+			var ent aztables.Entity
+			if json.Unmarshal(raw, &ent) == nil {
+				_ = deleteEntity(ctx, s.wbElements, ent.PartitionKey, ent.RowKey)
+			}
+		}
+	}
+	return nil
+}
+
+func (s *AzureTableStore) GetWhiteboard(ctx context.Context, teamID, boardID string) (*Whiteboard, error) {
+	var ent whiteboardEntity
+	if _, err := getEntity(ctx, s.whiteboards, teamID, boardID, &ent); err != nil {
+		return nil, err
+	}
+	return ent.toModel(), nil
+}
+
+func (s *AzureTableStore) ListWhiteboards(ctx context.Context, teamID string) ([]*Whiteboard, error) {
+	filter := fmt.Sprintf("PartitionKey eq '%s'", escapeOData(teamID))
+	pager := s.whiteboards.NewListEntitiesPager(&aztables.ListEntitiesOptions{Filter: &filter})
+	var out []*Whiteboard
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, raw := range page.Entities {
+			var ent whiteboardEntity
+			if json.Unmarshal(raw, &ent) == nil {
+				out = append(out, ent.toModel())
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].UpdatedAt.Equal(out[j].UpdatedAt) {
+			return out[i].UpdatedAt.After(out[j].UpdatedAt)
+		}
+		return out[i].CreatedAt.After(out[j].CreatedAt)
+	})
+	return out, nil
+}
+
+type wbElementEntity struct {
+	aztables.Entity
+	ElemID           string  `json:"ElemID"`
+	BoardID          string  `json:"BoardID"`
+	Kind             string  `json:"Kind"`
+	GroupID          string  `json:"GroupID"`
+	Title            string  `json:"Title"`
+	Body             string  `json:"Body"`
+	Color            string  `json:"Color"`
+	X                float64 `json:"X"`
+	Y                float64 `json:"Y"`
+	W                float64 `json:"W"`
+	H                float64 `json:"H"`
+	ZIndex           int64   `json:"ZIndex"`
+	LinkedItemNumber int64   `json:"LinkedItemNumber"`
+	LinkedItemType   string  `json:"LinkedItemType"`
+	CreatedBySub     string  `json:"CreatedBySub"`
+	CreatedByName    string  `json:"CreatedByName"`
+	CreatedAt        string  `json:"CreatedAt"`
+	UpdatedAt        string  `json:"UpdatedAt"`
+}
+
+func (e wbElementEntity) toModel() *WhiteboardElement {
+	el := &WhiteboardElement{
+		ID:               e.ElemID,
+		TeamID:           e.PartitionKey,
+		BoardID:          e.BoardID,
+		Kind:             e.Kind,
+		GroupID:          e.GroupID,
+		Title:            e.Title,
+		Body:             e.Body,
+		Color:            e.Color,
+		X:                e.X,
+		Y:                e.Y,
+		W:                e.W,
+		H:                e.H,
+		ZIndex:           e.ZIndex,
+		LinkedItemNumber: e.LinkedItemNumber,
+		LinkedItemType:   e.LinkedItemType,
+		CreatedBySub:     e.CreatedBySub,
+		CreatedByName:    e.CreatedByName,
+	}
+	el.CreatedAt, _ = time.Parse(time.RFC3339Nano, e.CreatedAt)
+	el.UpdatedAt, _ = time.Parse(time.RFC3339Nano, e.UpdatedAt)
+	return el
+}
+
+func wbElementToEntity(el *WhiteboardElement) wbElementEntity {
+	return wbElementEntity{
+		Entity:           aztables.Entity{PartitionKey: el.TeamID, RowKey: WhiteboardElementRowKey(el.BoardID, el.ID)},
+		ElemID:           el.ID,
+		BoardID:          el.BoardID,
+		Kind:             el.Kind,
+		GroupID:          el.GroupID,
+		Title:            el.Title,
+		Body:             el.Body,
+		Color:            el.Color,
+		X:                el.X,
+		Y:                el.Y,
+		W:                el.W,
+		H:                el.H,
+		ZIndex:           el.ZIndex,
+		LinkedItemNumber: el.LinkedItemNumber,
+		LinkedItemType:   el.LinkedItemType,
+		CreatedBySub:     el.CreatedBySub,
+		CreatedByName:    el.CreatedByName,
+		CreatedAt:        el.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt:        el.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	}
+}
+
+func (s *AzureTableStore) UpsertWhiteboardElement(ctx context.Context, el *WhiteboardElement) error {
+	now := time.Now().UTC()
+	if el.ID == "" {
+		el.ID = NewID(6)
+	}
+	if el.Kind != WhiteboardKindGroup {
+		el.Kind = WhiteboardKindNote
+	}
+	el.Color = NormalizeWhiteboardColor(el.Color, el.Kind)
+	if el.CreatedAt.IsZero() {
+		el.CreatedAt = now
+	}
+	el.UpdatedAt = now
+	return upsertEntity(ctx, s.wbElements, wbElementToEntity(el))
+}
+
+func (s *AzureTableStore) GetWhiteboardElement(ctx context.Context, teamID, boardID, elemID string) (*WhiteboardElement, error) {
+	var ent wbElementEntity
+	if _, err := getEntity(ctx, s.wbElements, teamID, WhiteboardElementRowKey(boardID, elemID), &ent); err != nil {
+		return nil, err
+	}
+	return ent.toModel(), nil
+}
+
+func (s *AzureTableStore) DeleteWhiteboardElement(ctx context.Context, teamID, boardID, elemID string) error {
+	return deleteEntity(ctx, s.wbElements, teamID, WhiteboardElementRowKey(boardID, elemID))
+}
+
+func (s *AzureTableStore) ListWhiteboardElements(ctx context.Context, teamID, boardID string) ([]*WhiteboardElement, error) {
+	filter := fmt.Sprintf("PartitionKey eq '%s' and BoardID eq '%s'", escapeOData(teamID), escapeOData(boardID))
+	pager := s.wbElements.NewListEntitiesPager(&aztables.ListEntitiesOptions{Filter: &filter})
+	var out []*WhiteboardElement
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, raw := range page.Entities {
+			var ent wbElementEntity
+			if json.Unmarshal(raw, &ent) == nil {
+				out = append(out, ent.toModel())
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ZIndex != out[j].ZIndex {
+			return out[i].ZIndex < out[j].ZIndex
+		}
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
 }

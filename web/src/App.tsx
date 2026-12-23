@@ -85,6 +85,7 @@ export function Shell() {
               Board
             </NavLink>
             <NavLink to="/backlog">Backlog</NavLink>
+            <NavLink to="/whiteboard">Whiteboard</NavLink>
             <NavLink to="/activity">Activity</NavLink>
             {me.role === "admin" && <NavLink to="/admin">Admin</NavLink>}
           </nav>

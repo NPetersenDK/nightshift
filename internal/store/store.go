@@ -70,6 +70,17 @@ type Store interface {
 	ListAPIKeysByUser(ctx context.Context, userSub string) ([]*APIKey, error)
 	RevokeAPIKey(ctx context.Context, userSub, keyID string) error
 	TouchAPIKey(ctx context.Context, keyID string, t time.Time) error
+
+	// Whiteboards
+	CreateWhiteboard(ctx context.Context, wb *Whiteboard) error
+	UpdateWhiteboard(ctx context.Context, wb *Whiteboard) error
+	DeleteWhiteboard(ctx context.Context, teamID, boardID string) error
+	GetWhiteboard(ctx context.Context, teamID, boardID string) (*Whiteboard, error)
+	ListWhiteboards(ctx context.Context, teamID string) ([]*Whiteboard, error)
+	UpsertWhiteboardElement(ctx context.Context, el *WhiteboardElement) error
+	GetWhiteboardElement(ctx context.Context, teamID, boardID, elemID string) (*WhiteboardElement, error)
+	DeleteWhiteboardElement(ctx context.Context, teamID, boardID, elemID string) error
+	ListWhiteboardElements(ctx context.Context, teamID, boardID string) ([]*WhiteboardElement, error)
 }
 
 // EncodeKey encodes an arbitrary identifier (such as an OIDC sub containing | or /)
@@ -86,6 +97,25 @@ func PendingMemberKey(identifier string) string {
 // ItemRowKey formats a work item number so lexicographical ordering matches numeric order.
 func ItemRowKey(number int64) string {
 	return fmt.Sprintf("%08d", number)
+}
+
+// WhiteboardElementRowKey combines a board ID and element ID into a safe RowKey.
+func WhiteboardElementRowKey(boardID, elemID string) string {
+	return boardID + "_" + elemID
+}
+
+// NormalizeWhiteboardColor returns a valid whiteboard color preset, defaulting by element kind.
+func NormalizeWhiteboardColor(color, kind string) string {
+	switch color {
+	case WhiteboardColorAmber, WhiteboardColorBlue, WhiteboardColorGreen,
+		WhiteboardColorPurple, WhiteboardColorRose, WhiteboardColorSlate:
+		return color
+	default:
+		if kind == WhiteboardKindGroup {
+			return WhiteboardColorBlue
+		}
+		return WhiteboardColorAmber
+	}
 }
 
 var reNonAlnum = regexp.MustCompile(`[^a-z0-9]+`)

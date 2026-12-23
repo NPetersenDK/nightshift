@@ -3,6 +3,8 @@ import type {
   ActivityEvent,
   AdminUser,
   AgentProvider,
+  ConvertWhiteboardRequest,
+  ConvertWhiteboardResponse,
   CredentialsView,
   LoginProvider,
   Me,
@@ -11,6 +13,9 @@ import type {
   Team,
   TeamMember,
   UsageSnapshot,
+  Whiteboard,
+  WhiteboardElement,
+  WhiteboardElementPatch,
   WorkItem,
 } from "./types";
 
@@ -108,6 +113,74 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ text }),
     }),
+
+  // Whiteboards
+  listWhiteboards: (teamId: string) =>
+    req<Whiteboard[]>(`/api/teams/${encodeURIComponent(teamId)}/whiteboards`),
+  createWhiteboard: (teamId: string, body: { name: string; description?: string }) =>
+    req<Whiteboard>(`/api/teams/${encodeURIComponent(teamId)}/whiteboards`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateWhiteboard: (teamId: string, boardId: string, body: { name?: string; description?: string }) =>
+    req<Whiteboard>(`/api/teams/${encodeURIComponent(teamId)}/whiteboards/${encodeURIComponent(boardId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteWhiteboard: (teamId: string, boardId: string) =>
+    req<{ status: string }>(`/api/teams/${encodeURIComponent(teamId)}/whiteboards/${encodeURIComponent(boardId)}`, {
+      method: "DELETE",
+    }),
+  listWhiteboardElements: (teamId: string, boardId: string) =>
+    req<WhiteboardElement[]>(
+      `/api/teams/${encodeURIComponent(teamId)}/whiteboards/${encodeURIComponent(boardId)}/elements`
+    ),
+  createWhiteboardElement: (
+    teamId: string,
+    boardId: string,
+    body: Partial<WhiteboardElement> & { kind: WhiteboardElement["kind"] }
+  ) =>
+    req<WhiteboardElement>(
+      `/api/teams/${encodeURIComponent(teamId)}/whiteboards/${encodeURIComponent(boardId)}/elements`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+  updateWhiteboardElement: (
+    teamId: string,
+    boardId: string,
+    elemId: string,
+    body: Omit<WhiteboardElementPatch, "id">
+  ) =>
+    req<WhiteboardElement>(
+      `/api/teams/${encodeURIComponent(teamId)}/whiteboards/${encodeURIComponent(boardId)}/elements/${encodeURIComponent(elemId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }
+    ),
+  batchUpdateWhiteboardElements: (teamId: string, boardId: string, elements: WhiteboardElementPatch[]) =>
+    req<WhiteboardElement[]>(
+      `/api/teams/${encodeURIComponent(teamId)}/whiteboards/${encodeURIComponent(boardId)}/elements`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ elements }),
+      }
+    ),
+  deleteWhiteboardElement: (teamId: string, boardId: string, elemId: string, deleteChildren = false) =>
+    req<{ status: string }>(
+      `/api/teams/${encodeURIComponent(teamId)}/whiteboards/${encodeURIComponent(boardId)}/elements/${encodeURIComponent(elemId)}${deleteChildren ? "?deleteChildren=true" : ""}`,
+      { method: "DELETE" }
+    ),
+  convertWhiteboard: (teamId: string, boardId: string, body: ConvertWhiteboardRequest) =>
+    req<ConvertWhiteboardResponse>(
+      `/api/teams/${encodeURIComponent(teamId)}/whiteboards/${encodeURIComponent(boardId)}/convert`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
 
   // Runs
   getItemPrompt: (teamId: string, num: number) =>

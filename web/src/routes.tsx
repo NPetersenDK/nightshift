@@ -6,6 +6,7 @@ import { ApiKeys } from "./pages/ApiKeys";
 import { Backlog } from "./pages/Backlog";
 import { Board } from "./pages/Board";
 import { Credentials } from "./pages/Credentials";
+import { Whiteboard } from "./pages/Whiteboard";
 
 export const router = createBrowserRouter([
   {
@@ -15,6 +16,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, Component: Board },
       { path: "backlog", Component: Backlog },
+      { path: "whiteboard", Component: Whiteboard },
+      { path: "whiteboard/:boardId", Component: Whiteboard },
       { path: "activity", Component: Activity },
       { path: "admin", Component: Admin },
       { path: "settings/tokens", Component: Credentials },
