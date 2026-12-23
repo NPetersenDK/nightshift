@@ -52,6 +52,7 @@ export function Whiteboard() {
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const isDraggingRef = useRef(false);
+  const inFlightSavesRef = useRef(0);
   const pendingRefreshRef = useRef(false);
   const staggerRef = useRef(0);
 
@@ -156,7 +157,7 @@ export function Whiteboard() {
         // ignore
       }
       if (ev.type === "whiteboard_updated") {
-        if (isDraggingRef.current) {
+        if (isDraggingRef.current || inFlightSavesRef.current > 0) {
           pendingRefreshRef.current = true;
           return;
         }
@@ -176,7 +177,7 @@ export function Whiteboard() {
   const handleDraggingChange = useCallback(
     (dragging: boolean) => {
       isDraggingRef.current = dragging;
-      if (!dragging && pendingRefreshRef.current) {
+      if (!dragging && inFlightSavesRef.current === 0 && pendingRefreshRef.current) {
         pendingRefreshRef.current = false;
         void loadElements();
       }
@@ -233,8 +234,8 @@ export function Whiteboard() {
       if (!teamId || !activeBoardId) return;
       // Auto-attach if placed directly inside an existing group
       let groupId = "";
-      const cx = x + 120;
-      const cy = y + 75;
+      const cx = x + 130;
+      const cy = y + 78;
       const groups = elements.filter((e) => e.kind === "group");
       for (let i = groups.length - 1; i >= 0; i--) {
         const g = groups[i];
@@ -252,8 +253,8 @@ export function Whiteboard() {
           color: color ?? defaultColor,
           x,
           y,
-          w: 240,
-          h: 150,
+          w: 260,
+          h: 155,
           zIndex: elements.length + 1,
         });
         setElements((prev) => [...prev, created]);
@@ -267,7 +268,7 @@ export function Whiteboard() {
   );
 
   const createGroupAt = useCallback(
-    async (x: number, y: number, w = 440, h = 320, title = "New Group") => {
+    async (x: number, y: number, w = 480, h = 340, title = "New Group") => {
       if (!teamId || !activeBoardId) return null;
       try {
         const created = await api.createWhiteboardElement(teamId, activeBoardId, {
@@ -315,7 +316,7 @@ export function Whiteboard() {
     const padBottom = 28;
     const gx = Math.round(minX - padX);
     const gy = Math.round(minY - padTop);
-    const gw = Math.round(Math.max(360, maxX - minX + padX * 2));
+    const gw = Math.round(Math.max(400, maxX - minX + padX * 2));
     const gh = Math.round(Math.max(240, maxY - minY + padTop + padBottom));
 
     const grp = await createGroupAt(gx, gy, gw, gh, "New Group");
@@ -359,12 +360,19 @@ export function Whiteboard() {
     async (id: string, patch: Omit<WhiteboardElementPatch, "id">) => {
       if (!teamId || !activeBoardId) return;
       applyLocalPatch([{ id, ...patch }]);
+      inFlightSavesRef.current += 1;
       try {
         const updated = await api.updateWhiteboardElement(teamId, activeBoardId, id, patch);
         setElements((prev) => prev.map((el) => (el.id === updated.id ? updated : el)));
       } catch (e) {
         setError(e instanceof Error ? e.message : "Failed to save change");
         void loadElements();
+      } finally {
+        inFlightSavesRef.current = Math.max(0, inFlightSavesRef.current - 1);
+        if (inFlightSavesRef.current === 0 && !isDraggingRef.current && pendingRefreshRef.current) {
+          pendingRefreshRef.current = false;
+          void loadElements();
+        }
       }
     },
     [teamId, activeBoardId, applyLocalPatch, loadElements]
@@ -373,11 +381,22 @@ export function Whiteboard() {
   const commitBatch = useCallback(
     async (patches: WhiteboardElementPatch[]) => {
       if (!teamId || !activeBoardId || patches.length === 0) return;
+      inFlightSavesRef.current += 1;
       try {
-        await api.batchUpdateWhiteboardElements(teamId, activeBoardId, patches);
+        const updated = await api.batchUpdateWhiteboardElements(teamId, activeBoardId, patches);
+        if (updated.length > 0) {
+          const map = new Map(updated.map((el) => [el.id, el]));
+          setElements((prev) => prev.map((el) => map.get(el.id) ?? el));
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Failed to save changes");
         void loadElements();
+      } finally {
+        inFlightSavesRef.current = Math.max(0, inFlightSavesRef.current - 1);
+        if (inFlightSavesRef.current === 0 && !isDraggingRef.current && pendingRefreshRef.current) {
+          pendingRefreshRef.current = false;
+          void loadElements();
+        }
       }
     },
     [teamId, activeBoardId, loadElements]

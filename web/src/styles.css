@@ -459,12 +459,25 @@
 }
 
 /* Whiteboard / Brainstorm Canvas */
+.app:has(.wb-shell) {
+  height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+}
+.app:has(.wb-shell) .content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px 20px;
+}
 .wb-shell {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  height: calc(100vh - 150px);
-  min-height: 540px;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 .wb-topbar {
   display: flex;
@@ -476,6 +489,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 14px;
+  flex-shrink: 0;
 }
 .wb-board-select {
   min-width: 190px;
@@ -489,7 +503,7 @@
 .wb-viewport {
   position: relative;
   flex: 1;
-  min-height: 440px;
+  min-height: 0;
   overflow: hidden;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -521,11 +535,14 @@
 /* Visual Group Frame */
 .wb-group {
   position: absolute;
+  min-width: 400px;
+  min-height: 220px;
   border: 2px dashed color-mix(in srgb, var(--wb-accent) 60%, var(--border));
   background: var(--wb-group-bg);
   border-radius: 12px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 .wb-group.wb-selected {
@@ -543,7 +560,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 10px;
   padding: 8px 10px;
   border-bottom: 1px solid color-mix(in srgb, var(--wb-accent) 35%, var(--border));
   background: color-mix(in srgb, var(--wb-bg) 88%, var(--panel));
@@ -559,11 +576,13 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 180px;
+  overflow: hidden;
 }
 .wb-group-icon {
   color: var(--wb-accent);
   font-size: 13px;
+  flex-shrink: 0;
 }
 .wb-group-title {
   font-weight: 700;
@@ -572,14 +591,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 .wb-inline-title {
   padding: 2px 8px !important;
   font-size: 14px !important;
   font-weight: 600;
-  min-width: 120px;
-  max-width: 240px;
+  flex: 1 1 90px;
+  min-width: 0;
+  max-width: 220px;
   height: 28px;
+}
+.wb-inline-title:focus-visible {
+  outline: none;
+  border-color: var(--accent-edge);
+  box-shadow: 0 0 0 1px var(--accent-edge);
 }
 .wb-count-pill {
   font-size: 11px;
@@ -589,11 +615,15 @@
   border-radius: 999px;
   padding: 1px 7px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .wb-group-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  margin-left: auto;
 }
 .wb-group-actions .wb-swatches {
   display: none;
@@ -621,10 +651,57 @@
   color: var(--muted);
   pointer-events: none;
 }
+.wb-group-drop-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--wb-bg) 94%, var(--panel));
+  border: 1px solid var(--wb-accent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  z-index: 25;
+}
+.wb-group-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--accent-edge);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  max-width: calc(100% - 24px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  z-index: 40;
+}
+.wb-group-prompt-text {
+  font-size: 13px;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.wb-group-prompt-text i {
+  color: var(--wb-accent);
+}
 
 /* Sticky Note Card */
 .wb-note {
   position: absolute;
+  min-width: 240px;
   background: var(--wb-bg);
   border: 1px solid color-mix(in srgb, var(--wb-accent) 45%, var(--border));
   border-top: 4px solid var(--wb-accent);
@@ -635,6 +712,7 @@
   gap: 6px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   cursor: grab;
+  overflow: hidden;
   transition: border-color 0.1s ease, box-shadow 0.1s ease;
 }
 .wb-note:active {
@@ -717,18 +795,44 @@
 .wb-note-edit {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   user-select: text;
+  min-width: 0;
+  width: 100%;
 }
 .wb-note-title-input {
-  padding: 5px 8px !important;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 9px !important;
   font-size: 13.5px !important;
   font-weight: 600;
 }
+.wb-note-title-input:focus-visible,
+.wb-note-body-input:focus-visible {
+  outline: none;
+  border-color: var(--accent-edge);
+  box-shadow: 0 0 0 1px var(--accent-edge);
+}
 .wb-note-body-input {
-  padding: 5px 8px !important;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 9px !important;
   font-size: 12.5px !important;
+  line-height: 1.45;
   resize: vertical;
+  min-height: 62px;
+}
+.wb-note-edit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wb-note-done-btn {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  height: 28px;
 }
 .wb-note-foot {
   display: flex;
@@ -901,15 +1005,52 @@
   background: var(--inset);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 10px;
 }
 .wb-conv-row.muted-row {
-  opacity: 0.58;
+  opacity: 0.55;
+}
+.wb-conv-check-col {
+  padding-top: 9px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.wb-conv-fields {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wb-conv-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wb-conv-title {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 500;
+}
+.wb-conv-select {
+  height: 34px;
+  padding: 0 10px !important;
+  font-size: 13px !important;
 }
 .wb-conv-desc {
-  font-size: 12.5px !important;
-  padding: 6px 8px !important;
+  width: 100%;
+  min-width: 0;
+  font-size: 13px !important;
+  line-height: 1.45;
+  padding: 8px 10px !important;
+  min-height: 54px;
+  resize: vertical;
 }

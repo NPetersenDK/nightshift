@@ -519,17 +519,20 @@ export function ConvertModal({
               <div className="wb-conv-list">
                 {children.map((ch) => (
                   <div key={ch.sourceElementId} className={`wb-conv-row${ch.included ? "" : " muted-row"}`}>
-                    <div className="row between wrap tight">
-                      <label className="checkbox grow">
+                    <div className="wb-conv-check-col">
+                      <input
+                        type="checkbox"
+                        aria-label={`Include ${ch.title || "note"}`}
+                        checked={ch.included}
+                        onChange={(e) =>
+                          updateChild(ch.sourceElementId, { included: e.target.checked })
+                        }
+                      />
+                    </div>
+                    <div className="wb-conv-fields">
+                      <div className="wb-conv-top">
                         <input
-                          type="checkbox"
-                          checked={ch.included}
-                          onChange={(e) =>
-                            updateChild(ch.sourceElementId, { included: e.target.checked })
-                          }
-                        />
-                        <input
-                          className="grow"
+                          className="wb-conv-title"
                           value={ch.title}
                           disabled={!ch.included}
                           onChange={(e) =>
@@ -537,12 +540,11 @@ export function ConvertModal({
                           }
                           placeholder="Child item title..."
                         />
-                      </label>
-                      <div className="row tight">
                         {ch.alreadyLinkedNumber && (
-                          <span className="badge ok">Linked #{ch.alreadyLinkedNumber}</span>
+                          <span className="badge ok nowrap">Linked #{ch.alreadyLinkedNumber}</span>
                         )}
                         <select
+                          className="wb-conv-select"
                           aria-label="Child item type"
                           value={ch.type}
                           disabled={!ch.included}
@@ -557,6 +559,7 @@ export function ConvertModal({
                           ))}
                         </select>
                         <select
+                          className="wb-conv-select"
                           aria-label="Child priority"
                           value={ch.priority}
                           disabled={!ch.included}
@@ -572,18 +575,18 @@ export function ConvertModal({
                           <option value="critical">Critical</option>
                         </select>
                       </div>
+                      {ch.included && (
+                        <textarea
+                          rows={2}
+                          className="wb-conv-desc"
+                          value={ch.description}
+                          onChange={(e) =>
+                            updateChild(ch.sourceElementId, { description: e.target.value })
+                          }
+                          placeholder="Optional description..."
+                        />
+                      )}
                     </div>
-                    {ch.included && (
-                      <textarea
-                        rows={2}
-                        className="wb-conv-desc"
-                        value={ch.description}
-                        onChange={(e) =>
-                          updateChild(ch.sourceElementId, { description: e.target.value })
-                        }
-                        placeholder="Optional description..."
-                      />
-                    )}
                   </div>
                 ))}
               </div>

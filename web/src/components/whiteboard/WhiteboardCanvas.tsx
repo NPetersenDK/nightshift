@@ -24,7 +24,7 @@ export interface Viewport {
 
 type ToolMode = "select" | "pan";
 
-type DragState =
+type DragSession =
   | {
       kind: "pan";
       startClientX: number;
@@ -58,6 +58,11 @@ type DragState =
       curWorldX: number;
       curWorldY: number;
     };
+
+interface PendingGroupAssign {
+  groupId: string;
+  noteIds: string[];
+}
 
 function itemTypeIcon(type?: ItemType): { icon: string; cls: string } {
   switch (type) {
@@ -127,26 +132,43 @@ export function WhiteboardCanvas({
   onOpenWorkItem: (num: number) => void;
   onFitView: () => void;
 }) {
-  const [drag, setDrag] = useState<DragState | null>(null);
+  const [isPanning, setIsPanning] = useState(false);
+  const [marquee, setMarquee] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const [dropGroupId, setDropGroupId] = useState<string | null>(null);
+  const [pendingAssign, setPendingAssign] = useState<PendingGroupAssign | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftBody, setDraftBody] = useState("");
 
+  // Mutable refs so active drag sessions are NEVER reset or torn down by React re-renders.
+  const dragRef = useRef<DragSession | null>(null);
   const elementsRef = useRef(elements);
   elementsRef.current = elements;
   const viewportValRef = useRef(viewport);
   viewportValRef.current = viewport;
-  const dragRef = useRef<DragState | null>(null);
-  dragRef.current = drag;
+  const cbRef = useRef({
+    onViewportChange,
+    onSelectIds,
+    onDraggingChange,
+    onLocalPatch,
+    onCommitPatch,
+    onCommitBatch,
+  });
+  cbRef.current = {
+    onViewportChange,
+    onSelectIds,
+    onDraggingChange,
+    onLocalPatch,
+    onCommitPatch,
+    onCommitBatch,
+  };
 
-  const groups = useMemo(
-    () => elements.filter((e) => e.kind === "group"),
-    [elements]
-  );
-  const notes = useMemo(
-    () => elements.filter((e) => e.kind === "note"),
-    [elements]
-  );
+  const groups = useMemo(() => elements.filter((e) => e.kind === "group"), [elements]);
+  const notes = useMemo(() => elements.filter((e) => e.kind === "note"), [elements]);
   const notesByGroup = useMemo(() => {
     const m = new Map<string, WhiteboardElement[]>();
     for (const n of notes) {
@@ -158,31 +180,42 @@ export function WhiteboardCanvas({
     return m;
   }, [notes]);
 
-  const screenToWorld = useCallback((clientX: number, clientY: number) => {
-    const rect = viewportRef.current?.getBoundingClientRect();
-    const vp = viewportValRef.current;
-    if (!rect) return { x: 0, y: 0 };
-    return {
-      x: (clientX - rect.left - vp.x) / vp.zoom,
-      y: (clientY - rect.top - vp.y) / vp.zoom,
-    };
-  }, [viewportRef]);
+  const screenToWorld = useCallback(
+    (clientX: number, clientY: number) => {
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const vp = viewportValRef.current;
+      if (!rect) return { x: 0, y: 0 };
+      return {
+        x: (clientX - rect.left - vp.x) / vp.zoom,
+        y: (clientY - rect.top - vp.y) / vp.zoom,
+      };
+    },
+    [viewportRef]
+  );
 
-  const findEnclosingGroup = useCallback((note: { x: number; y: number; w: number; h: number }): string => {
-    const cx = note.x + note.w / 2;
-    const cy = note.y + note.h / 2;
-    const gs = elementsRef.current.filter((e) => e.kind === "group");
-    // Iterate in reverse so highest zIndex wins on overlap.
-    for (let i = gs.length - 1; i >= 0; i--) {
-      const g = gs[i];
-      if (cx >= g.x && cx <= g.x + g.w && cy >= g.y && cy <= g.y + g.h) {
-        return g.id;
+  // Generous hit detection: center point inside group OR >= 30% of note area overlapping group.
+  const findEnclosingGroup = useCallback(
+    (note: { x: number; y: number; w: number; h: number }): string => {
+      const cx = note.x + note.w / 2;
+      const cy = note.y + note.h / 2;
+      const noteArea = Math.max(1, note.w * note.h);
+      const gs = elementsRef.current.filter((e) => e.kind === "group");
+      for (let i = gs.length - 1; i >= 0; i--) {
+        const g = gs[i];
+        if (cx >= g.x && cx <= g.x + g.w && cy >= g.y && cy <= g.y + g.h) {
+          return g.id;
+        }
+        const ox = Math.max(0, Math.min(note.x + note.w, g.x + g.w) - Math.max(note.x, g.x));
+        const oy = Math.max(0, Math.min(note.y + note.h, g.y + g.h) - Math.max(note.y, g.y));
+        if ((ox * oy) / noteArea >= 0.3) {
+          return g.id;
+        }
       }
-    }
-    return "";
-  }, []);
+      return "";
+    },
+    []
+  );
 
-  // Start editing helper
   const beginEdit = useCallback(
     (el: WhiteboardElement) => {
       setDraftTitle(el.title);
@@ -192,7 +225,6 @@ export function WhiteboardCanvas({
     [onEditId]
   );
 
-  // Sync draft state when editingId is set externally (e.g. double-click create note)
   useEffect(() => {
     if (!editingId) return;
     const el = elementsRef.current.find((e) => e.id === editingId);
@@ -214,12 +246,45 @@ export function WhiteboardCanvas({
     [draftTitle, draftBody, onEditId, onCommitPatch]
   );
 
+  // Confirm or cancel pending group assignment prompt
+  const confirmPendingAssign = useCallback(() => {
+    if (!pendingAssign) return;
+    const { groupId, noteIds } = pendingAssign;
+    setPendingAssign(null);
+    const patches: WhiteboardElementPatch[] = noteIds.map((id) => ({ id, groupId }));
+    cbRef.current.onLocalPatch(patches);
+    if (patches.length === 1) {
+      cbRef.current.onCommitPatch(patches[0].id, { groupId });
+    } else if (patches.length > 1) {
+      cbRef.current.onCommitBatch(patches);
+    }
+  }, [pendingAssign]);
+
+  const cancelPendingAssign = useCallback(() => {
+    setPendingAssign(null);
+  }, []);
+
+  // Keyboard shortcuts for the pending group-assign mini-modal (Enter / Escape)
+  useEffect(() => {
+    if (!pendingAssign) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        confirmPendingAssign();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cancelPendingAssign();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingAssign, confirmPendingAssign, cancelPendingAssign]);
+
   // Non-passive wheel listener for smooth Ctrl+wheel zoom & scroll pan
   useEffect(() => {
     const node = viewportRef.current;
     if (!node) return;
     const handleWheel = (e: WheelEvent) => {
-      // Allow normal scrolling inside an open textarea
       const target = e.target as HTMLElement | null;
       if (target && target.closest("textarea")) return;
       e.preventDefault();
@@ -227,7 +292,7 @@ export function WhiteboardCanvas({
         const rect = node.getBoundingClientRect();
         const cursorX = e.clientX - rect.left;
         const cursorY = e.clientY - rect.top;
-        onViewportChange((vp) => {
+        cbRef.current.onViewportChange((vp) => {
           const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
           const nextZoom = clampZoom(vp.zoom * factor);
           const ratio = nextZoom / vp.zoom;
@@ -238,7 +303,7 @@ export function WhiteboardCanvas({
           };
         });
       } else {
-        onViewportChange((vp) => ({
+        cbRef.current.onViewportChange((vp) => ({
           ...vp,
           x: vp.x - e.deltaX,
           y: vp.y - e.deltaY,
@@ -247,163 +312,180 @@ export function WhiteboardCanvas({
     };
     node.addEventListener("wheel", handleWheel, { passive: false });
     return () => node.removeEventListener("wheel", handleWheel);
-  }, [viewportRef, onViewportChange]);
+  }, [viewportRef]);
 
-  // Global pointermove / pointerup while dragging
-  useEffect(() => {
-    if (!drag) return;
-    onDraggingChange(true);
+  // Attach stable window pointer listeners for a single drag gesture
+  const beginDragSession = useCallback(
+    (session: DragSession) => {
+      dragRef.current = session;
+      if (session.kind === "pan") setIsPanning(true);
+      cbRef.current.onDraggingChange(true);
 
-    const onMove = (e: PointerEvent) => {
-      const cur = dragRef.current;
-      if (!cur) return;
+      const onMove = (e: PointerEvent) => {
+        const cur = dragRef.current;
+        if (!cur) return;
 
-      if (cur.kind === "pan") {
-        const dx = e.clientX - cur.startClientX;
-        const dy = e.clientY - cur.startClientY;
-        onViewportChange((vp) => ({ ...vp, x: cur.origX + dx, y: cur.origY + dy }));
-        return;
-      }
-
-      const world = screenToWorld(e.clientX, e.clientY);
-
-      if (cur.kind === "marquee") {
-        setDrag({ ...cur, curWorldX: world.x, curWorldY: world.y });
-        return;
-      }
-
-      if (cur.kind === "move") {
-        const dx = world.x - cur.startWorldX;
-        const dy = world.y - cur.startWorldY;
-        if (!cur.moved && Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
-        if (!cur.moved) {
-          dragRef.current = { ...cur, moved: true };
+        if (cur.kind === "pan") {
+          const dx = e.clientX - cur.startClientX;
+          const dy = e.clientY - cur.startClientY;
+          cbRef.current.onViewportChange((vp) => ({
+            ...vp,
+            x: cur.origX + dx,
+            y: cur.origY + dy,
+          }));
+          return;
         }
-        const patches: WhiteboardElementPatch[] = cur.ids.map((id) => ({
-          id,
-          x: Math.round(cur.origins[id].x + dx),
-          y: Math.round(cur.origins[id].y + dy),
-        }));
-        onLocalPatch(patches);
 
-        // Highlight target group if dragging notes (not dragging a group itself)
-        if (!cur.isGroupMove && cur.ids.length > 0) {
-          const primary = elementsRef.current.find((el) => el.id === cur.ids[0]);
-          if (primary && primary.kind === "note") {
-            const targetG = findEnclosingGroup({
-              x: cur.origins[primary.id].x + dx,
-              y: cur.origins[primary.id].y + dy,
-              w: primary.w,
-              h: primary.h,
-            });
-            setDropGroupId(targetG || null);
-          }
+        const world = screenToWorld(e.clientX, e.clientY);
+
+        if (cur.kind === "marquee") {
+          cur.curWorldX = world.x;
+          cur.curWorldY = world.y;
+          setMarquee({
+            left: Math.min(cur.startWorldX, cur.curWorldX),
+            top: Math.min(cur.startWorldY, cur.curWorldY),
+            width: Math.abs(cur.curWorldX - cur.startWorldX),
+            height: Math.abs(cur.curWorldY - cur.startWorldY),
+          });
+          return;
         }
-        return;
-      }
 
-      if (cur.kind === "resize") {
-        const dx = world.x - cur.startWorldX;
-        const dy = world.y - cur.startWorldY;
-        const minW = cur.elemKind === "group" ? 220 : 170;
-        const minH = cur.elemKind === "group" ? 160 : 100;
-        const nextW = Math.round(Math.max(minW, cur.origW + dx));
-        const nextH = Math.round(Math.max(minH, cur.origH + dy));
-        if (!cur.moved) {
-          dragRef.current = { ...cur, moved: true };
-        }
-        onLocalPatch([{ id: cur.id, w: nextW, h: nextH }]);
-      }
-    };
+        if (cur.kind === "move") {
+          const dx = world.x - cur.startWorldX;
+          const dy = world.y - cur.startWorldY;
+          if (!cur.moved && Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+          cur.moved = true;
 
-    const onUp = () => {
-      const cur = dragRef.current;
-      setDrag(null);
-      setDropGroupId(null);
-      onDraggingChange(false);
-      if (!cur) return;
+          const patches: WhiteboardElementPatch[] = cur.ids.map((id) => ({
+            id,
+            x: Math.round(cur.origins[id].x + dx),
+            y: Math.round(cur.origins[id].y + dy),
+          }));
+          cbRef.current.onLocalPatch(patches);
 
-      if (cur.kind === "marquee") {
-        const minX = Math.min(cur.startWorldX, cur.curWorldX);
-        const maxX = Math.max(cur.startWorldX, cur.curWorldX);
-        const minY = Math.min(cur.startWorldY, cur.curWorldY);
-        const maxY = Math.max(cur.startWorldY, cur.curWorldY);
-        if (maxX - minX > 6 || maxY - minY > 6) {
-          const hit = new Set<string>();
-          for (const el of elementsRef.current) {
-            if (el.kind !== "note") continue;
-            const overlaps =
-              el.x < maxX && el.x + el.w > minX && el.y < maxY && el.y + el.h > minY;
-            if (overlaps) hit.add(el.id);
-          }
-          onSelectIds(hit);
-        }
-        return;
-      }
-
-      if (cur.kind === "move" && cur.moved) {
-        const byId = new Map(elementsRef.current.map((el) => [el.id, el]));
-        const patches: WhiteboardElementPatch[] = [];
-        for (const id of cur.ids) {
-          const el = byId.get(id);
-          if (!el) continue;
-          const patch: WhiteboardElementPatch = { id, x: el.x, y: el.y };
-          if (!cur.isGroupMove && el.kind === "note") {
-            const nextGroupId = findEnclosingGroup(el);
-            if (nextGroupId !== (el.groupId ?? "")) {
-              patch.groupId = nextGroupId;
+          if (!cur.isGroupMove && cur.ids.length > 0) {
+            const primary = elementsRef.current.find((el) => el.id === cur.ids[0]);
+            if (primary && primary.kind === "note") {
+              const targetG = findEnclosingGroup({
+                x: Math.round(cur.origins[primary.id].x + dx),
+                y: Math.round(cur.origins[primary.id].y + dy),
+                w: primary.w,
+                h: primary.h,
+              });
+              setDropGroupId(targetG || null);
             }
           }
-          patches.push(patch);
+          return;
         }
-        if (patches.length === 1) {
-          const { id, ...rest } = patches[0];
-          onLocalPatch(patches);
-          onCommitPatch(id, rest);
-        } else if (patches.length > 1) {
-          onLocalPatch(patches);
-          onCommitBatch(patches);
-        }
-        return;
-      }
 
-      if (cur.kind === "resize" && cur.moved) {
-        const el = elementsRef.current.find((x) => x.id === cur.id);
-        if (el) {
-          onCommitPatch(el.id, { w: el.w, h: el.h });
+        if (cur.kind === "resize") {
+          const dx = world.x - cur.startWorldX;
+          const dy = world.y - cur.startWorldY;
+          const minW = cur.elemKind === "group" ? 400 : 240;
+          const minH = cur.elemKind === "group" ? 220 : 140;
+          const nextW = Math.round(Math.max(minW, cur.origW + dx));
+          const nextH = Math.round(Math.max(minH, cur.origH + dy));
+          cur.moved = true;
+          cbRef.current.onLocalPatch([{ id: cur.id, w: nextW, h: nextH }]);
         }
-      }
-    };
+      };
 
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-    };
-  }, [
-    drag !== null, // only bind/unbind when transitioning between idle & dragging
-    screenToWorld,
-    findEnclosingGroup,
-    onDraggingChange,
-    onViewportChange,
-    onLocalPatch,
-    onCommitPatch,
-    onCommitBatch,
-    onSelectIds,
-  ]);
+      const finish = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", finish);
+
+        const cur = dragRef.current;
+        dragRef.current = null;
+        setIsPanning(false);
+        setMarquee(null);
+        setDropGroupId(null);
+        cbRef.current.onDraggingChange(false);
+        if (!cur) return;
+
+        if (cur.kind === "marquee") {
+          const minX = Math.min(cur.startWorldX, cur.curWorldX);
+          const maxX = Math.max(cur.startWorldX, cur.curWorldX);
+          const minY = Math.min(cur.startWorldY, cur.curWorldY);
+          const maxY = Math.max(cur.startWorldY, cur.curWorldY);
+          if (maxX - minX > 6 || maxY - minY > 6) {
+            const hit = new Set<string>();
+            for (const el of elementsRef.current) {
+              if (el.kind !== "note") continue;
+              const overlaps =
+                el.x < maxX && el.x + el.w > minX && el.y < maxY && el.y + el.h > minY;
+              if (overlaps) hit.add(el.id);
+            }
+            cbRef.current.onSelectIds(hit);
+          }
+          return;
+        }
+
+        if (cur.kind === "move" && cur.moved) {
+          const byId = new Map(elementsRef.current.map((el) => [el.id, el]));
+          const patches: WhiteboardElementPatch[] = [];
+          const candidateByGroup = new Map<string, string[]>();
+
+          for (const id of cur.ids) {
+            const el = byId.get(id);
+            if (!el) continue;
+            const patch: WhiteboardElementPatch = { id, x: el.x, y: el.y };
+
+            if (!cur.isGroupMove && el.kind === "note") {
+              const targetG = findEnclosingGroup(el);
+              const prevG = el.groupId ?? "";
+              if (!targetG && prevG) {
+                // Dragged out of its group -> detach immediately
+                patch.groupId = "";
+              } else if (targetG && targetG !== prevG) {
+                // Dropped into a new group -> save position first and ask user via in-group mini-modal!
+                const list = candidateByGroup.get(targetG) ?? [];
+                list.push(el.id);
+                candidateByGroup.set(targetG, list);
+              }
+            }
+            patches.push(patch);
+          }
+
+          if (patches.length === 1) {
+            const { id, ...rest } = patches[0];
+            cbRef.current.onLocalPatch(patches);
+            cbRef.current.onCommitPatch(id, rest);
+          } else if (patches.length > 1) {
+            cbRef.current.onLocalPatch(patches);
+            cbRef.current.onCommitBatch(patches);
+          }
+
+          // Prompt inside the target group box if note(s) were dropped into a new group
+          if (candidateByGroup.size > 0) {
+            const [groupId, noteIds] = Array.from(candidateByGroup.entries())[0];
+            setPendingAssign({ groupId, noteIds });
+          }
+          return;
+        }
+
+        if (cur.kind === "resize" && cur.moved) {
+          const el = elementsRef.current.find((x) => x.id === cur.id);
+          if (el) {
+            cbRef.current.onCommitPatch(el.id, { w: el.w, h: el.h });
+          }
+        }
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", finish);
+    },
+    [screenToWorld, findEnclosingGroup]
+  );
 
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    // Ignore clicks on floating controls
-    if (target.closest(".wb-float")) return;
+    if (target.closest(".wb-float, .wb-group-prompt")) return;
 
-    // Middle mouse or Pan mode or Spacebar => Pan
     if (e.button === 1 || toolMode === "pan" || spaceHeld) {
       e.preventDefault();
-      setDrag({
+      beginDragSession({
         kind: "pan",
         startClientX: e.clientX,
         startClientY: e.clientY,
@@ -413,15 +495,15 @@ export function WhiteboardCanvas({
       return;
     }
 
-    // Left click on empty canvas => clear selection & start marquee
-    if (e.button === 0 && !target.closest(".wb-note, .wb-group")) {
+    if (e.button === 0 && !target.closest(".wb-note, .wb-group-head")) {
+      setPendingAssign(null);
       if (editingId) {
         const curEl = elements.find((x) => x.id === editingId);
         if (curEl) saveEdit(curEl);
       }
       onSelectIds(new Set());
       const world = screenToWorld(e.clientX, e.clientY);
-      setDrag({
+      beginDragSession({
         kind: "marquee",
         startWorldX: world.x,
         startWorldY: world.y,
@@ -433,16 +515,23 @@ export function WhiteboardCanvas({
 
   const handleViewportDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.closest(".wb-note, .wb-group-head, .wb-float, button, input, textarea")) return;
+    if (
+      target.closest(
+        ".wb-note, .wb-group-head, .wb-float, .wb-group-prompt, button, input, textarea"
+      )
+    ) {
+      return;
+    }
     const world = screenToWorld(e.clientX, e.clientY);
-    onCreateNoteAt(Math.round(world.x - 120), Math.round(world.y - 75));
+    onCreateNoteAt(Math.round(world.x - 130), Math.round(world.y - 78));
   };
 
   const startElementMove = (e: React.PointerEvent, el: WhiteboardElement) => {
     if (e.button !== 0 || toolMode === "pan" || spaceHeld) return;
     const target = e.target as HTMLElement;
-    if (target.closest("button, a, input, textarea, .wb-resize")) return;
+    if (target.closest("button, a, input, textarea, .wb-resize, .wb-group-prompt")) return;
     e.stopPropagation();
+    setPendingAssign(null);
 
     let nextSel = new Set(selectedIds);
     if (e.shiftKey) {
@@ -478,7 +567,7 @@ export function WhiteboardCanvas({
     }
 
     const world = screenToWorld(e.clientX, e.clientY);
-    setDrag({
+    beginDragSession({
       kind: "move",
       startWorldX: world.x,
       startWorldY: world.y,
@@ -493,7 +582,7 @@ export function WhiteboardCanvas({
     if (e.button !== 0) return;
     e.stopPropagation();
     const world = screenToWorld(e.clientX, e.clientY);
-    setDrag({
+    beginDragSession({
       kind: "resize",
       id: el.id,
       elemKind: el.kind,
@@ -510,23 +599,12 @@ export function WhiteboardCanvas({
     [elements, selectedIds]
   );
 
-  const marqueeRect =
-    drag?.kind === "marquee"
-      ? {
-          left: Math.min(drag.startWorldX, drag.curWorldX),
-          top: Math.min(drag.startWorldY, drag.curWorldY),
-          width: Math.abs(drag.curWorldX - drag.startWorldX),
-          height: Math.abs(drag.curWorldY - drag.startWorldY),
-        }
-      : null;
-
   const gridSize = 24 * viewport.zoom;
-  const cursorClass =
-    drag?.kind === "pan"
-      ? "wb-cursor-grabbing"
-      : toolMode === "pan" || spaceHeld
-        ? "wb-cursor-grab"
-        : "";
+  const cursorClass = isPanning
+    ? "wb-cursor-grabbing"
+    : toolMode === "pan" || spaceHeld
+      ? "wb-cursor-grab"
+      : "";
 
   return (
     <div
@@ -556,15 +634,24 @@ export function WhiteboardCanvas({
           const linkedMeta = g.linkedItemNumber
             ? itemTypeIcon(linkedItem?.type ?? g.linkedItemType)
             : null;
+          const groupPrompt = pendingAssign?.groupId === g.id ? pendingAssign : null;
+          const promptNotes = groupPrompt
+            ? groupPrompt.noteIds
+                .map((id) => elements.find((e) => e.id === id))
+                .filter((e): e is WhiteboardElement => Boolean(e))
+            : [];
 
           return (
             <div
               key={g.id}
               className={`wb-group wb-c-${g.color}${isSelected ? " wb-selected" : ""}${isDropTarget ? " wb-drop-target" : ""}`}
-              style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
+              style={{
+                left: g.x,
+                top: g.y,
+                width: Math.max(400, g.w),
+                height: Math.max(220, g.h),
+              }}
               onPointerDown={(e) => {
-                // Allow clicking inside empty group background to select/drag notes or pan,
-                // while dragging the header moves the group + children.
                 if ((e.target as HTMLElement).closest(".wb-group-head")) {
                   startElementMove(e, g);
                 }
@@ -680,7 +767,51 @@ export function WhiteboardCanvas({
                 </div>
               </div>
 
-              {memberNotes.length === 0 && (
+              {isDropTarget && (
+                <div className="wb-group-drop-hint">
+                  <i className="fa-solid fa-plus" aria-hidden="true" /> Drop to add to "
+                  {g.title || "Untitled Group"}"
+                </div>
+              )}
+
+              {groupPrompt && promptNotes.length > 0 && (
+                <div
+                  className="wb-group-prompt"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span className="wb-group-prompt-text">
+                    <i className="fa-solid fa-layer-group" aria-hidden="true" />{" "}
+                    {promptNotes.length === 1 ? (
+                      <>
+                        Add <strong>"{promptNotes[0].title || "Untitled note"}"</strong> to this group?
+                      </>
+                    ) : (
+                      <>
+                        Add <strong>{promptNotes.length} notes</strong> to this group?
+                      </>
+                    )}
+                  </span>
+                  <div className="row tight">
+                    <button
+                      type="button"
+                      className="btn primary sm"
+                      onClick={confirmPendingAssign}
+                    >
+                      <i className="fa-solid fa-check" aria-hidden="true" /> Add to group
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={cancelPendingAssign}
+                    >
+                      Keep ungrouped
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {memberNotes.length === 0 && !isDropTarget && !groupPrompt && (
                 <div className="wb-group-empty">
                   Drag sticky notes here, or double-click to add one
                 </div>
@@ -708,7 +839,12 @@ export function WhiteboardCanvas({
             <div
               key={n.id}
               className={`wb-note wb-c-${n.color}${isSelected ? " wb-selected" : ""}${isEditing ? " wb-editing" : ""}`}
-              style={{ left: n.x, top: n.y, width: n.w, minHeight: n.h }}
+              style={{
+                left: n.x,
+                top: n.y,
+                width: Math.max(isEditing ? 260 : 240, n.w),
+                minHeight: Math.max(140, n.h),
+              }}
               onPointerDown={(e) => {
                 if (isEditing) {
                   e.stopPropagation();
@@ -833,7 +969,7 @@ export function WhiteboardCanvas({
                       }
                     }}
                   />
-                  <div className="row between tight">
+                  <div className="wb-note-edit-foot">
                     <div className="wb-swatches">
                       {WB_COLORS.map((c) => (
                         <button
@@ -847,7 +983,7 @@ export function WhiteboardCanvas({
                     </div>
                     <button
                       type="button"
-                      className="btn primary sm"
+                      className="btn primary sm wb-note-done-btn"
                       onClick={() => saveEdit(n)}
                     >
                       Done
@@ -885,24 +1021,26 @@ export function WhiteboardCanvas({
                 </div>
               )}
 
-              <div
-                className="wb-resize"
-                onPointerDown={(e) => startResize(e, n)}
-                title="Drag to resize note"
-              />
+              {!isEditing && (
+                <div
+                  className="wb-resize"
+                  onPointerDown={(e) => startResize(e, n)}
+                  title="Drag to resize note"
+                />
+              )}
             </div>
           );
         })}
 
         {/* Marquee selection rectangle */}
-        {marqueeRect && (
+        {marquee && (
           <div
             className="wb-marquee"
             style={{
-              left: marqueeRect.left,
-              top: marqueeRect.top,
-              width: marqueeRect.width,
-              height: marqueeRect.height,
+              left: marquee.left,
+              top: marquee.top,
+              width: marquee.width,
+              height: marquee.height,
             }}
           />
         )}
@@ -939,11 +1077,7 @@ export function WhiteboardCanvas({
               />
             ))}
           </div>
-          <button
-            type="button"
-            className="btn ghost danger sm"
-            onClick={onDeleteSelected}
-          >
+          <button type="button" className="btn ghost danger sm" onClick={onDeleteSelected}>
             <i className="fa-solid fa-trash" aria-hidden="true" /> Delete
           </button>
         </div>

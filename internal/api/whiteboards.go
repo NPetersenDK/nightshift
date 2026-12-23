@@ -144,18 +144,18 @@ func (s *Server) handleCreateWhiteboardElement(w http.ResponseWriter, r *http.Re
 	}
 	wVal, hVal := req.W, req.H
 	if kind == store.WhiteboardKindGroup {
-		if wVal < 180 {
-			wVal = 440
+		if wVal < 400 {
+			wVal = 480
 		}
-		if hVal < 140 {
-			hVal = 320
+		if hVal < 220 {
+			hVal = 340
 		}
 	} else {
-		if wVal < 140 {
-			wVal = 240
+		if wVal < 240 {
+			wVal = 260
 		}
-		if hVal < 90 {
-			hVal = 150
+		if hVal < 140 {
+			hVal = 155
 		}
 	}
 	groupID := strings.TrimSpace(req.GroupID)
@@ -222,18 +222,18 @@ func applyWBElementPatch(el *store.WhiteboardElement, p wbElementPatch) {
 		el.Y = *p.Y
 	}
 	if p.W != nil {
-		minW := 140.0
+		minW := 240.0
 		if el.Kind == store.WhiteboardKindGroup {
-			minW = 180.0
+			minW = 400.0
 		}
 		if *p.W >= minW {
 			el.W = *p.W
 		}
 	}
 	if p.H != nil {
-		minH := 90.0
+		minH := 140.0
 		if el.Kind == store.WhiteboardKindGroup {
-			minH = 140.0
+			minH = 220.0
 		}
 		if *p.H >= minH {
 			el.H = *p.H
