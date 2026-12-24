@@ -5,7 +5,12 @@ import { useApp } from "../auth";
 import { WorkItemModal } from "../components/WorkItemModal";
 import { BoardModal } from "../components/whiteboard/BoardModal";
 import { ConvertModal } from "../components/whiteboard/ConvertModal";
-import { WB_COLORS, WhiteboardCanvas, type Viewport } from "../components/whiteboard/WhiteboardCanvas";
+import {
+  WB_COLORS,
+  WhiteboardCanvas,
+  sortGroupNotes,
+  type Viewport,
+} from "../components/whiteboard/WhiteboardCanvas";
 import { useConfirm } from "../design/Confirm";
 import { Empty } from "../design/Empty";
 import type {
@@ -244,6 +249,12 @@ export function Whiteboard() {
           break;
         }
       }
+      const existingInGroup = groupId
+        ? elements.filter((e) => e.kind === "note" && e.groupId === groupId)
+        : [];
+      const nextOrder = groupId
+        ? existingInGroup.reduce((acc, n, idx) => Math.max(acc, n.order || idx + 1), 0) + 1
+        : 0;
       try {
         const created = await api.createWhiteboardElement(teamId, activeBoardId, {
           kind: "note",
@@ -255,6 +266,37 @@ export function Whiteboard() {
           y,
           w: 260,
           h: 155,
+          order: nextOrder,
+          zIndex: elements.length + 1,
+        });
+        setElements((prev) => [...prev, created]);
+        setSelectedIds(new Set([created.id]));
+        setEditingId(created.id);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to create sticky note");
+      }
+    },
+    [teamId, activeBoardId, defaultColor, elements]
+  );
+
+  const createNoteInGroup = useCallback(
+    async (groupId: string) => {
+      if (!teamId || !activeBoardId) return;
+      const g = elements.find((e) => e.id === groupId);
+      const existing = elements.filter((e) => e.kind === "note" && e.groupId === groupId);
+      const nextOrder = existing.reduce((acc, n, idx) => Math.max(acc, n.order || idx + 1), 0) + 1;
+      try {
+        const created = await api.createWhiteboardElement(teamId, activeBoardId, {
+          kind: "note",
+          groupId,
+          title: "",
+          body: "",
+          color: defaultColor,
+          x: Math.round((g?.x ?? 100) + 20),
+          y: Math.round((g?.y ?? 100) + 60),
+          w: 260,
+          h: 155,
+          order: nextOrder,
           zIndex: elements.length + 1,
         });
         setElements((prev) => [...prev, created]);
@@ -322,9 +364,22 @@ export function Whiteboard() {
     const grp = await createGroupAt(gx, gy, gw, gh, "New Group");
     if (!grp) return;
 
-    const patches: WhiteboardElementPatch[] = picked.map((n) => ({ id: n.id, groupId: grp.id }));
+    // Sort selected notes in natural reading order (top-to-bottom, left-to-right) for initial 1, 2, 3...
+    const orderedPicked = [...picked].sort((a, b) =>
+      Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x
+    );
+    const orderById = new Map(orderedPicked.map((n, idx) => [n.id, idx + 1]));
+    const patches: WhiteboardElementPatch[] = orderedPicked.map((n, idx) => ({
+      id: n.id,
+      groupId: grp.id,
+      order: idx + 1,
+    }));
     setElements((prev) =>
-      prev.map((el) => (selectedIds.has(el.id) && el.kind === "note" ? { ...el, groupId: grp.id } : el))
+      prev.map((el) =>
+        orderById.has(el.id)
+          ? { ...el, groupId: grp.id, order: orderById.get(el.id) }
+          : el
+      )
     );
     try {
       await api.batchUpdateWhiteboardElements(teamId, activeBoardId, patches);
@@ -351,6 +406,8 @@ export function Whiteboard() {
           ...(p.w !== undefined ? { w: p.w } : {}),
           ...(p.h !== undefined ? { h: p.h } : {}),
           ...(p.zIndex !== undefined ? { zIndex: p.zIndex } : {}),
+          ...(p.order !== undefined ? { order: p.order } : {}),
+          ...(p.collapsed !== undefined ? { collapsed: p.collapsed } : {}),
         };
       })
     );
@@ -402,10 +459,50 @@ export function Whiteboard() {
     [teamId, activeBoardId, loadElements]
   );
 
+  const reorderGroupNotes = useCallback(
+    async (_groupId: string, orderedIds: string[]) => {
+      const patches: WhiteboardElementPatch[] = orderedIds.map((id, idx) => ({
+        id,
+        order: idx + 1,
+      }));
+      applyLocalPatch(patches);
+      await commitBatch(patches);
+    },
+    [applyLocalPatch, commitBatch]
+  );
+
+  const toggleAllGroupsCollapsed = useCallback(async () => {
+    const groups = elements.filter((e) => e.kind === "group");
+    if (groups.length === 0) return;
+    const anyExpanded = groups.some((g) => !g.collapsed);
+    const patches: WhiteboardElementPatch[] = groups.map((g) => ({
+      id: g.id,
+      collapsed: anyExpanded,
+    }));
+    applyLocalPatch(patches);
+    await commitBatch(patches);
+  }, [elements, applyLocalPatch, commitBatch]);
+
   const ungroupGroup = useCallback(
     async (groupId: string) => {
       if (!teamId || !activeBoardId) return;
+      const g = elements.find((el) => el.id === groupId);
+      const members = sortGroupNotes(
+        elements.filter((el) => el.kind === "note" && el.groupId === groupId)
+      );
       try {
+        // Place detached notes neatly in a grid starting at the group's position so they never stack.
+        if (members.length > 0 && g) {
+          const cols = Math.max(1, Math.floor((Math.max(400, g.w) - 24) / 272));
+          const patches: WhiteboardElementPatch[] = members.map((m, idx) => ({
+            id: m.id,
+            groupId: "",
+            x: Math.round(g.x + 12 + (idx % cols) * 272),
+            y: Math.round(g.y + 56 + Math.floor(idx / cols) * 168),
+          }));
+          applyLocalPatch(patches);
+          await api.batchUpdateWhiteboardElements(teamId, activeBoardId, patches);
+        }
         await api.deleteWhiteboardElement(teamId, activeBoardId, groupId, false);
         setElements((prev) =>
           prev
@@ -421,7 +518,7 @@ export function Whiteboard() {
         setError(e instanceof Error ? e.message : "Failed to ungroup");
       }
     },
-    [teamId, activeBoardId]
+    [teamId, activeBoardId, elements, applyLocalPatch]
   );
 
   const deleteElement = useCallback(
@@ -654,8 +751,15 @@ export function Whiteboard() {
 
   const convertGroupNotes = useMemo(() => {
     if (!convertTarget || convertTarget.kind !== "group") return [];
-    return elements.filter((e) => e.kind === "note" && e.groupId === convertTarget.id);
+    return sortGroupNotes(
+      elements.filter((e) => e.kind === "note" && e.groupId === convertTarget.id)
+    );
   }, [convertTarget, elements]);
+
+  const anyGroupExpanded = useMemo(
+    () => elements.some((e) => e.kind === "group" && !e.collapsed),
+    [elements]
+  );
 
   if (!activeTeam) {
     return (
@@ -763,6 +867,25 @@ export function Whiteboard() {
               {selectedIds.size > 0 ? "Group Selected" : "+ Group"}
             </button>
 
+            {stats.groups > 0 && (
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => void toggleAllGroupsCollapsed()}
+                title={
+                  anyGroupExpanded
+                    ? "Collapse all groups into compact title view"
+                    : "Expand all groups to full note view"
+                }
+              >
+                <i
+                  className={`fa-solid ${anyGroupExpanded ? "fa-compress" : "fa-expand"}`}
+                  aria-hidden="true"
+                />{" "}
+                {anyGroupExpanded ? "Compact all" : "Expand all"}
+              </button>
+            )}
+
             <div className="wb-swatches" title="Default sticky note color">
               {WB_COLORS.map((c) => (
                 <button
@@ -861,9 +984,11 @@ export function Whiteboard() {
           onEditId={setEditingId}
           onDraggingChange={handleDraggingChange}
           onCreateNoteAt={(x, y) => void createNoteAt(x, y)}
+          onCreateNoteInGroup={(gid) => void createNoteInGroup(gid)}
           onLocalPatch={applyLocalPatch}
           onCommitPatch={(id, patch) => void commitPatch(id, patch)}
           onCommitBatch={(patches) => void commitBatch(patches)}
+          onReorderGroupNotes={(gid, ids) => void reorderGroupNotes(gid, ids)}
           onGroupSelection={() => void groupSelection()}
           onUngroupGroup={(gid) => void ungroupGroup(gid)}
           onDeleteElement={(el) => void deleteElement(el)}

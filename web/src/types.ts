@@ -242,6 +242,8 @@ export interface WhiteboardElement {
   w: number;
   h: number;
   zIndex: number;
+  order?: number;
+  collapsed?: boolean;
   linkedItemNumber?: number;
   linkedItemType?: ItemType;
   createdBySub?: string;
@@ -261,6 +263,8 @@ export interface WhiteboardElementPatch {
   w?: number;
   h?: number;
   zIndex?: number;
+  order?: number;
+  collapsed?: boolean;
 }
 
 export interface ConvertWhiteboardItemSpec {

@@ -123,16 +123,18 @@ func (s *Server) handleCreateWhiteboardElement(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var req struct {
-		Kind    string  `json:"kind"`
-		GroupID string  `json:"groupId"`
-		Title   string  `json:"title"`
-		Body    string  `json:"body"`
-		Color   string  `json:"color"`
-		X       float64 `json:"x"`
-		Y       float64 `json:"y"`
-		W       float64 `json:"w"`
-		H       float64 `json:"h"`
-		ZIndex  int64   `json:"zIndex"`
+		Kind      string  `json:"kind"`
+		GroupID   string  `json:"groupId"`
+		Title     string  `json:"title"`
+		Body      string  `json:"body"`
+		Color     string  `json:"color"`
+		X         float64 `json:"x"`
+		Y         float64 `json:"y"`
+		W         float64 `json:"w"`
+		H         float64 `json:"h"`
+		ZIndex    int64   `json:"zIndex"`
+		Order     int64   `json:"order"`
+		Collapsed bool    `json:"collapsed"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -177,6 +179,8 @@ func (s *Server) handleCreateWhiteboardElement(w http.ResponseWriter, r *http.Re
 		W:             wVal,
 		H:             hVal,
 		ZIndex:        req.ZIndex,
+		Order:         req.Order,
+		Collapsed:     kind == store.WhiteboardKindGroup && req.Collapsed,
 		CreatedBySub:  me.Subject,
 		CreatedByName: me.Name,
 		CreatedAt:     time.Now().UTC(),
@@ -190,16 +194,18 @@ func (s *Server) handleCreateWhiteboardElement(w http.ResponseWriter, r *http.Re
 }
 
 type wbElementPatch struct {
-	ID      string   `json:"id"`
-	Title   *string  `json:"title"`
-	Body    *string  `json:"body"`
-	Color   *string  `json:"color"`
-	GroupID *string  `json:"groupId"`
-	X       *float64 `json:"x"`
-	Y       *float64 `json:"y"`
-	W       *float64 `json:"w"`
-	H       *float64 `json:"h"`
-	ZIndex  *int64   `json:"zIndex"`
+	ID        string   `json:"id"`
+	Title     *string  `json:"title"`
+	Body      *string  `json:"body"`
+	Color     *string  `json:"color"`
+	GroupID   *string  `json:"groupId"`
+	X         *float64 `json:"x"`
+	Y         *float64 `json:"y"`
+	W         *float64 `json:"w"`
+	H         *float64 `json:"h"`
+	ZIndex    *int64   `json:"zIndex"`
+	Order     *int64   `json:"order"`
+	Collapsed *bool    `json:"collapsed"`
 }
 
 func applyWBElementPatch(el *store.WhiteboardElement, p wbElementPatch) {
@@ -241,6 +247,12 @@ func applyWBElementPatch(el *store.WhiteboardElement, p wbElementPatch) {
 	}
 	if p.ZIndex != nil {
 		el.ZIndex = *p.ZIndex
+	}
+	if p.Order != nil {
+		el.Order = *p.Order
+	}
+	if p.Collapsed != nil && el.Kind == store.WhiteboardKindGroup {
+		el.Collapsed = *p.Collapsed
 	}
 }
 

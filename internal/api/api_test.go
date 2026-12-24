@@ -221,14 +221,20 @@ func TestWhiteboardWorkflowAndConversion(t *testing.T) {
 	n2 := createElem(`{"kind":"note","title":"Retry failed webhooks","x":380,"y":180,"color":"green"}`)
 	n3 := createElem(`{"kind":"note","title":"Receipt PDF export","x":120,"y":360,"color":"purple"}`)
 
-	// Batch assign notes to group and move them.
-	batchBody := `{"elements":[{"id":"` + n1.ID + `","groupId":"` + grp.ID + `","x":140},{"id":"` + n2.ID + `","groupId":"` + grp.ID + `"},{"id":"` + n3.ID + `","groupId":"` + grp.ID + `"}]}`
+	// Batch assign notes to group with order and toggle group collapsed state.
+	batchBody := `{"elements":[{"id":"` + grp.ID + `","collapsed":true},{"id":"` + n1.ID + `","groupId":"` + grp.ID + `","order":2,"x":140},{"id":"` + n2.ID + `","groupId":"` + grp.ID + `","order":1},{"id":"` + n3.ID + `","groupId":"` + grp.ID + `","order":3}]}`
 	req = httptest.NewRequest(http.MethodPatch, "/api/teams/core/whiteboards/"+wb.ID+"/elements", strings.NewReader(batchBody))
 	req.AddCookie(aliceCookie)
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 batch updating elements, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if chkGrp, err := srv.Store.GetWhiteboardElement(ctx, "core", wb.ID, grp.ID); err != nil || !chkGrp.Collapsed {
+		t.Fatalf("expected group collapsed=true, got %+v (%v)", chkGrp, err)
+	}
+	if chkN1, err := srv.Store.GetWhiteboardElement(ctx, "core", wb.ID, n1.ID); err != nil || chkN1.Order != 2 {
+		t.Fatalf("expected n1 order=2, got %+v (%v)", chkN1, err)
 	}
 
 	// Convert group to Feature + 2 child items (1 story, 1 task), leaving n3 unlinked for now.

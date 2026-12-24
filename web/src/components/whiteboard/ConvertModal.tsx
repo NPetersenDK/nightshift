@@ -517,7 +517,7 @@ export function ConvertModal({
               </div>
             ) : (
               <div className="wb-conv-list">
-                {children.map((ch) => (
+                {children.map((ch, idx) => (
                   <div key={ch.sourceElementId} className={`wb-conv-row${ch.included ? "" : " muted-row"}`}>
                     <div className="wb-conv-check-col">
                       <input
@@ -528,6 +528,7 @@ export function ConvertModal({
                           updateChild(ch.sourceElementId, { included: e.target.checked })
                         }
                       />
+                      <span className="wb-order-num">{idx + 1}.</span>
                     </div>
                     <div className="wb-conv-fields">
                       <div className="wb-conv-top">

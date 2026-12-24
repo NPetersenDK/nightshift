@@ -1320,6 +1320,8 @@ type wbElementEntity struct {
 	W                float64 `json:"W"`
 	H                float64 `json:"H"`
 	ZIndex           int64   `json:"ZIndex"`
+	Order            int64   `json:"Order"`
+	Collapsed        bool    `json:"Collapsed"`
 	LinkedItemNumber int64   `json:"LinkedItemNumber"`
 	LinkedItemType   string  `json:"LinkedItemType"`
 	CreatedBySub     string  `json:"CreatedBySub"`
@@ -1343,6 +1345,8 @@ func (e wbElementEntity) toModel() *WhiteboardElement {
 		W:                e.W,
 		H:                e.H,
 		ZIndex:           e.ZIndex,
+		Order:            e.Order,
+		Collapsed:        e.Collapsed,
 		LinkedItemNumber: e.LinkedItemNumber,
 		LinkedItemType:   e.LinkedItemType,
 		CreatedBySub:     e.CreatedBySub,
@@ -1368,6 +1372,8 @@ func wbElementToEntity(el *WhiteboardElement) wbElementEntity {
 		W:                el.W,
 		H:                el.H,
 		ZIndex:           el.ZIndex,
+		Order:            el.Order,
+		Collapsed:        el.Collapsed,
 		LinkedItemNumber: el.LinkedItemNumber,
 		LinkedItemType:   el.LinkedItemType,
 		CreatedBySub:     el.CreatedBySub,

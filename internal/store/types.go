@@ -348,6 +348,8 @@ type WhiteboardElement struct {
 	W                float64   `json:"w"`
 	H                float64   `json:"h"`
 	ZIndex           int64     `json:"zIndex"`
+	Order            int64     `json:"order,omitempty"`
+	Collapsed        bool      `json:"collapsed,omitempty"`
 	LinkedItemNumber int64     `json:"linkedItemNumber,omitempty"`
 	LinkedItemType   string    `json:"linkedItemType,omitempty"`
 	CreatedBySub     string    `json:"createdBySub,omitempty"`
